@@ -518,9 +518,82 @@
     appScreen.innerHTML = renderCounselorShell("counselor-dashboard", html);
 
     const bellBtn = document.getElementById("counselor-bell-btn");
-    if (bellBtn && global.showToast) {
+    if (bellBtn) {
       bellBtn.addEventListener("click", function () {
-        global.showToast(`${pendingCount} pengajuan menunggu, ${approvedCount} jadwal aktif, ${newReportCount} laporan baru.`);
+        if (!global.openModal) return;
+        const notifItems = [];
+
+        consultations
+          .filter(function (c) { return (c.status || "").toLowerCase() === "menunggu"; })
+          .slice(0, 5)
+          .forEach(function (c) {
+            notifItems.push({
+              dotClass: "notif-amber",
+              icon: "calendar",
+              title: `Pengajuan Baru: ${c.namaSiswa || "Siswa"}`,
+              desc: `${c.topik || "Konseling"} • ${c.tanggal || "-"} ${c.jam || ""}`,
+              action: "requests"
+            });
+          });
+
+        reports
+          .filter(function (r) { return (r.status || "baru") === "baru"; })
+          .slice(0, 5)
+          .forEach(function (r) {
+            notifItems.push({
+              dotClass: "notif-red",
+              icon: "shield",
+              title: `Laporan Safe Space (${r.jenisKonten === "komentar" ? "Komentar" : "Cerita"})`,
+              desc: r.alasan || "Perlu ditinjau Guru BK",
+              action: "moderation"
+            });
+          });
+
+        global.openModal(`
+          <div class="notif-modal-wrap">
+            <div class="notif-modal-head">
+              <h3>Notifikasi Guru BK</h3>
+              <span class="notif-count-pill">${notifItems.length} perlu tindakan</span>
+            </div>
+            ${notifItems.length > 0
+              ? `<div class="notif-list">
+                  ${notifItems.map(function (n) {
+                    return `
+                      <button type="button" class="notif-item" data-cns-notif="${n.action}">
+                        <span class="notif-item-icon ${n.dotClass}">${iconSvg(n.icon, 16)}</span>
+                        <span class="notif-item-body">
+                          <strong>${escapeText(n.title)}</strong>
+                          <small>${escapeText(n.desc)}</small>
+                        </span>
+                        <span class="notif-item-arrow">${iconSvg("chevronRight", 15)}</span>
+                      </button>
+                    `;
+                  }).join("")}
+                </div>`
+              : `<div class="notif-empty">Semua permohonan konseling dan laporan moderasi sudah tertangani.</div>`
+            }
+            <div class="confirm-modal-actions">
+              <button type="button" class="btn-pill btn-outline-dark" onclick="closeModal()">Tutup</button>
+              <button type="button" class="btn-pill btn-blue" onclick="navigateTo('counselor-moderation')">Buka Moderasi</button>
+            </div>
+          </div>
+        `);
+
+        document.querySelectorAll("[data-cns-notif]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const act = btn.getAttribute("data-cns-notif");
+            global.closeModal();
+            if (act === "moderation") {
+              activeModerationTab = "Laporan Baru";
+              global.navigateTo("counselor-moderation");
+            } else {
+              activeConsultFilter = "Menunggu";
+              renderCounselorDashboard();
+              const sec = document.getElementById("counselor-requests-section");
+              if (sec) sec.scrollIntoView({ behavior: "smooth" });
+            }
+          });
+        });
       });
     }
 
@@ -1305,6 +1378,7 @@
     });
   }
 
+  global.renderCounselorShell = renderCounselorShell;
   global.renderCounselorDashboard = renderCounselorDashboard;
   global.renderCounselorSchedule = renderCounselorSchedule;
   global.renderCounselorMaterials = renderCounselorMaterials;

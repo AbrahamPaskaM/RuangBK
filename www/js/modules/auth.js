@@ -36,8 +36,9 @@ const DEMO_ACCOUNTS = {
       nama: "Ibu Ratna Sari, S.Pd",
       role: "guru_bk",
       jenjang: "SMA",
-      sekolahKelas: "Guru BK • SMAN 1",
-      nisn: ""
+      asalSekolah: "SMAN 1",
+      ruangDefault: "Ruang BK 1",
+      sekolahKelas: "Guru BK • SMAN 1"
     }
   }
 };
@@ -95,6 +96,19 @@ function buildSessionFromProfile(uid, email, profile) {
   };
 }
 
+function bindPasswordToggle(toggleBtnId, inputId) {
+  const toggleBtn = document.getElementById(toggleBtnId);
+  const passInput = document.getElementById(inputId);
+  if (!toggleBtn || !passInput) return;
+
+  toggleBtn.addEventListener("click", function () {
+    const isPassword = passInput.type === "password";
+    passInput.type = isPassword ? "text" : "password";
+    toggleBtn.innerHTML = isPassword ? ICON_EYE_ON : ICON_EYE_OFF;
+    toggleBtn.setAttribute("aria-label", isPassword ? "Sembunyikan password" : "Tampilkan password");
+  });
+}
+
 // ==========================================
 // SCREEN 01: LOGIN & SIMULASI PERAN
 // ==========================================
@@ -141,6 +155,8 @@ function renderLoginScreen() {
               </button>
             </div>
 
+            <p id="login-error-msg" class="auth-error-msg" role="alert" hidden></p>
+
             <button type="submit" id="btn-login-submit" class="btn-pill btn-blue">Masuk</button>
           </form>
 
@@ -170,13 +186,7 @@ function renderLoginScreen() {
   `;
 
   // Toggle Show/Hide Password
-  const toggleBtn = document.getElementById("toggle-login-pass");
-  const passInput = document.getElementById("login-password");
-  toggleBtn.addEventListener("click", function () {
-    const isPassword = passInput.type === "password";
-    passInput.type = isPassword ? "text" : "password";
-    toggleBtn.innerHTML = isPassword ? ICON_EYE_ON : ICON_EYE_OFF;
-  });
+  bindPasswordToggle("toggle-login-pass", "login-password");
 
   // Pindah ke Screen 01B (Register)
   document.getElementById("go-to-register").addEventListener("click", function (e) {
@@ -185,14 +195,33 @@ function renderLoginScreen() {
   });
 
   // Submit Login Firebase Auth
+  const loginIdentityInput = document.getElementById("login-identity");
+  const loginPasswordInput = document.getElementById("login-password");
+  const loginErrorEl = document.getElementById("login-error-msg");
+
+  const clearLoginError = function () {
+    if (loginErrorEl) {
+      loginErrorEl.textContent = "";
+      loginErrorEl.hidden = true;
+    }
+  };
+  loginIdentityInput.addEventListener("input", clearLoginError);
+  loginPasswordInput.addEventListener("input", clearLoginError);
+
   document.getElementById("login-form").addEventListener("submit", async function (e) {
     e.preventDefault();
-    const email = document.getElementById("login-identity").value.trim().toLowerCase();
-    const password = passInput.value;
+    clearLoginError();
+    const email = loginIdentityInput.value.trim().toLowerCase();
+    const password = loginPasswordInput.value;
     const submitBtn = document.getElementById("btn-login-submit");
 
     if (!email || !password) {
-      showToast("Email dan password wajib diisi.");
+      const msg = "Email dan password wajib diisi.";
+      if (loginErrorEl) {
+        loginErrorEl.textContent = msg;
+        loginErrorEl.hidden = false;
+      }
+      showToast(msg);
       return;
     }
 
@@ -209,7 +238,12 @@ function renderLoginScreen() {
       showToast(`Selamat datang, ${session.nama}.`);
       navigateTo(session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard");
     } catch (error) {
-      showToast(formatFirebaseAuthError(error));
+      const msg = formatFirebaseAuthError(error);
+      if (loginErrorEl) {
+        loginErrorEl.textContent = msg;
+        loginErrorEl.hidden = false;
+      }
+      showToast(msg);
     } finally {
       if (document.getElementById("btn-login-submit")) {
         submitBtn.disabled = false;
@@ -257,7 +291,12 @@ function renderRegisterScreen() {
               <option value="SMK">SMK</option>
             </select>
             <input type="email" id="reg-email" class="input-box" placeholder="Email" required />
-            <input type="password" id="reg-password" class="input-box" placeholder="Password (min. 8 karakter)" minlength="8" required />
+            <div class="password-wrapper">
+              <input type="password" id="reg-password" class="input-box" placeholder="Password (min. 8 karakter)" minlength="8" required />
+              <button type="button" class="btn-toggle-pass" id="toggle-reg-pass" aria-label="Tampilkan password">
+                ${ICON_EYE_OFF}
+              </button>
+            </div>
 
             <button type="submit" id="btn-register-submit" class="btn-pill btn-blue">Daftar Sekarang</button>
           </form>
@@ -273,6 +312,8 @@ function renderRegisterScreen() {
       </section>
     </div>
   `;
+
+  bindPasswordToggle("toggle-reg-pass", "reg-password");
 
   const goBack = function (e) {
     e.preventDefault();

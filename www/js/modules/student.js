@@ -6,6 +6,7 @@
   "use strict";
 
   let activeHeroSlide = 0;
+  let heroAutoSlideTimer = null;
   let activeEdukasiCategory = "Semua";
   let selectedMaterialId = null;
   let selectedBookingTopic = "Konseling Akademik & Rencana Studi";
@@ -25,28 +26,36 @@
       title: "Konseling Akademik & Rencana Studi",
       desc: "Rencanakan masa depanmu dengan bimbingan dari guru BK.",
       cta: "Ajukan Konseling",
-      route: "student-booking"
+      route: "student-booking",
+      image: "./assets/images/a_clean_modern_flat_vector_illustration_in_a_soft.png",
+      alt: "Ilustrasi Konseling Siswa dan Guru BK"
     },
     {
       tag: "Ruang Aman",
       title: "Cerita Anonim Tanpa Penghakiman",
       desc: "Bagikan perasaanmu di Safe Space dan dapatkan dukungan positif.",
       cta: "Buka Safe Space",
-      route: "student-safespace"
+      route: "student-safespace",
+      image: "./assets/images/hero-safespace.png",
+      alt: "Ilustrasi Safe Space Anonim"
     },
     {
       tag: "Informasi & Karir",
       title: "Panduan Minat, Bakat & Jurusan",
       desc: "Pelajari tips belajar efektif dan persiapan karir masa depan.",
       cta: "Lihat Informasi BK",
-      route: "student-edukasi"
+      route: "student-edukasi",
+      image: "./assets/images/hero-minat-bakat.png",
+      alt: "Ilustrasi Panduan Minat, Bakat dan Jurusan"
     },
     {
       tag: "Riwayat Sesi",
       title: "Pantau Jadwal & Status Konselingmu",
       desc: "Lihat status pengajuan dan persetujuan jadwal dari guru BK.",
       cta: "Lihat Riwayat",
-      route: "student-history"
+      route: "student-history",
+      image: "./assets/images/a_clean_modern_flat_vector_illustration_in_a_soft.png",
+      alt: "Ilustrasi Jadwal dan Status Konseling"
     }
   ];
 
@@ -84,6 +93,7 @@
       sprout: '<path d="M7 20h10"/><path d="M12 20V10"/><path d="M12 14c-4.5 0-7-2.5-7-6.5 4.5 0 7 2.5 7 6.5Z"/><path d="M12 11c0-4 2.5-6.5 7-6.5 0 4-2.5 6.5-7 6.5Z"/>',
       activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
       book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+      megaphone: '<path d="M3 11v2a2 2 0 0 0 2 2h2l3 5h2l-2-5h2l7 4V5l-7 4H5a2 2 0 0 0-2 2z"/><path d="M21 8.5a6 6 0 0 1 0 7"/>',
       heartSolid: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>'
     };
 
@@ -104,7 +114,23 @@
       return sessionName && (item.namaSiswa === sessionName || item.studentName === sessionName);
     });
 
-    const approvedSchedule = studentConsultations.find(function (item) {
+    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    const activeConsultations = studentConsultations.filter(function (item) {
+      const st = (item.status || "menunggu").toLowerCase();
+      if (st === "menunggu") {
+        return true;
+      }
+      if (st === "disetujui" || st === "ditolak") {
+        const changedAt = Number(item.statusUpdatedAt || item.updatedAt || item.createdAt || 0);
+        if (!changedAt) return true;
+        return (now - changedAt) < SIX_HOURS_MS;
+      }
+      return false;
+    });
+
+    const approvedSchedule = activeConsultations.find(function (item) {
       return item.status === "disetujui";
     }) || null;
 
@@ -114,6 +140,7 @@
 
     return {
       studentConsultations: studentConsultations,
+      activeConsultations: activeConsultations,
       approvedSchedule: approvedSchedule,
       posts: visibleStories,
       articles: materials
@@ -155,38 +182,56 @@
     return items;
   }
 
-  function renderActiveScheduleCard(approvedSchedule) {
-    if (approvedSchedule) {
-      const dateLabel = approvedSchedule.tanggal
-        ? `${approvedSchedule.tanggal}${approvedSchedule.jam ? " • " + approvedSchedule.jam : ""}`
-        : (approvedSchedule.dateLabel || "-");
-      const topic = approvedSchedule.topik || approvedSchedule.topic || "Konseling";
-      const counselorName = approvedSchedule.counselorName || "Guru BK";
-      const place = approvedSchedule.tempat || approvedSchedule.method || "Ruang BK";
-
+  function renderActiveScheduleCard(activeConsultations) {
+    if (Array.isArray(activeConsultations) && activeConsultations.length > 0) {
       return `
-        <div class="schedule-active-card">
-          <div class="schedule-active-top">
-            <span class="schedule-status-badge">
-              ${svgIcon("check", 13)}
-              <span>DISETUJUI GURU BK</span>
-            </span>
-            <span class="schedule-date-chip">
-              ${svgIcon("clock", 14)}
-              <span>${escapeText(dateLabel)}</span>
-            </span>
-          </div>
-          <h3 class="schedule-topic">${escapeText(topic)}</h3>
-          <div class="schedule-meta-row">
-            <span class="schedule-meta-item">
-              ${svgIcon("user", 15)}
-              <span>${escapeText(counselorName)}</span>
-            </span>
-            <span class="schedule-meta-item">
-              ${svgIcon("mapPin", 15)}
-              <span>${escapeText(place)}</span>
-            </span>
-          </div>
+        <div class="schedule-active-list">
+          ${activeConsultations.map(function (item) {
+            const st = (item.status || "menunggu").toLowerCase();
+            const dateLabel = item.tanggal
+              ? `${item.tanggal}${item.jam ? " • " + item.jam : ""}`
+              : (item.dateLabel || "-");
+            const topic = item.topik || item.topic || "Konseling";
+            const counselorName = item.counselorName || "Guru BK";
+            const place = item.tempat || item.method || "Ruang BK";
+            const rejectText = item.alasanPenolakan || item.rejectReason || "";
+
+            const badgeCfg = st === "disetujui"
+              ? { cls: "status-green", icon: "check", label: "DISETUJUI GURU BK" }
+              : st === "ditolak"
+                ? { cls: "status-red", icon: "info", label: "DITOLAK GURU BK" }
+                : { cls: "status-amber", icon: "clock", label: "MENUNGGU KONFIRMASI" };
+
+            return `
+              <div class="schedule-active-card">
+                <div class="schedule-active-top">
+                  <span class="schedule-status-badge ${badgeCfg.cls}">
+                    ${svgIcon(badgeCfg.icon, 13)}
+                    <span>${badgeCfg.label}</span>
+                  </span>
+                  <span class="schedule-date-chip">
+                    ${svgIcon("clock", 14)}
+                    <span>${escapeText(dateLabel)}</span>
+                  </span>
+                </div>
+                <h3 class="schedule-topic">${escapeText(topic)}</h3>
+                <div class="schedule-meta-row">
+                  <span class="schedule-meta-item">
+                    ${svgIcon("user", 15)}
+                    <span>${escapeText(counselorName)}</span>
+                  </span>
+                  <span class="schedule-meta-item">
+                    ${svgIcon("mapPin", 15)}
+                    <span>${escapeText(place)}</span>
+                  </span>
+                </div>
+                ${st === "ditolak" && rejectText
+                  ? `<div class="history-reject-box" style="margin-top:10px;"><strong>Alasan Penolakan:</strong> ${escapeText(rejectText)}</div>`
+                  : ""
+                }
+              </div>
+            `;
+          }).join("")}
         </div>
       `;
     }
@@ -318,7 +363,7 @@
                   </button>
                 </div>
                 <div class="student-hero-art">
-                  <img src="./assets/images/a_clean_modern_flat_vector_illustration_in_a_soft.png" class="student-hero-img" alt="Ilustrasi Konseling Siswa dan Guru BK" />
+                  <img src="${escapeText(slide.image)}" class="student-hero-img" alt="${escapeText(slide.alt)}" />
                 </div>
                 <div class="student-slider" role="tablist" aria-label="Slide Banner">
                   ${HERO_SLIDES.map((_, idx) => `<button type="button" class="${idx === activeHeroSlide ? "active" : ""}" data-slide="${idx}" aria-label="Slide ${idx + 1}"></button>`).join("")}
@@ -346,7 +391,7 @@
                     ${svgIcon("arrowRight", 14)}
                   </button>
                 </div>
-                ${renderActiveScheduleCard(data.approvedSchedule)}
+                ${renderActiveScheduleCard(data.activeConsultations)}
               </article>
             </section>
 
@@ -409,20 +454,83 @@
     `;
 
     const bellBtn = document.getElementById("student-bell-btn");
-    if (bellBtn && global.showToast) {
+    if (bellBtn) {
       bellBtn.addEventListener("click", function () {
-        if (data.approvedSchedule) {
-          const t = data.approvedSchedule.topik || data.approvedSchedule.topic;
-          const d = data.approvedSchedule.tanggal
-            ? `${data.approvedSchedule.tanggal} ${data.approvedSchedule.jam || ""}`
-            : (data.approvedSchedule.dateLabel || "");
-          global.showToast(`Jadwal disetujui: ${t} (${d})`);
-        } else if (data.studentConsultations.length > 0) {
-          const latest = data.studentConsultations[0];
-          global.showToast(`Status pengajuan "${latest.topik || latest.topic}": ${latest.status}`);
-        } else {
-          global.showToast("Belum ada pembaruan status jadwal konseling.");
+        if (!global.openModal) return;
+        const notifItems = [];
+
+        data.studentConsultations.slice(0, 5).forEach(function (c) {
+          const st = (c.status || "menunggu").toLowerCase();
+          const statusTitle = st === "disetujui"
+            ? "Jadwal Konseling Disetujui"
+            : st === "ditolak"
+              ? "Pengajuan Konseling Ditolak"
+              : st === "selesai"
+                ? "Sesi Konseling Selesai"
+                : "Menunggu Konfirmasi Guru BK";
+          const dotClass = st === "disetujui"
+            ? "notif-green"
+            : st === "ditolak"
+              ? "notif-red"
+              : st === "selesai"
+                ? "notif-blue"
+                : "notif-amber";
+          notifItems.push({
+            dotClass: dotClass,
+            icon: "calendar",
+            title: statusTitle,
+            desc: `${c.topik || c.topic || "Konseling"} (${c.tanggal || "-"} ${c.jam || ""})`,
+            route: "student-history"
+          });
+        });
+
+        if (data.articles.length > 0) {
+          const mat = data.articles[0];
+          notifItems.push({
+            dotClass: "notif-blue",
+            icon: "book",
+            title: "Materi Edukasi BK",
+            desc: mat.judul || mat.title || "Artikel baru tersedia",
+            route: "student-edukasi"
+          });
         }
+
+        global.openModal(`
+          <div class="notif-modal-wrap">
+            <div class="notif-modal-head">
+              <h3>Notifikasi</h3>
+              <span class="notif-count-pill">${notifItems.length} info</span>
+            </div>
+            ${notifItems.length > 0
+              ? `<div class="notif-list">
+                  ${notifItems.map(function (n) {
+                    return `
+                      <button type="button" class="notif-item" data-notif-route="${n.route}">
+                        <span class="notif-item-icon ${n.dotClass}">${svgIcon(n.icon, 16)}</span>
+                        <span class="notif-item-body">
+                          <strong>${escapeText(n.title)}</strong>
+                          <small>${escapeText(n.desc)}</small>
+                        </span>
+                        <span class="notif-item-arrow">${svgIcon("chevronRight", 15)}</span>
+                      </button>
+                    `;
+                  }).join("")}
+                </div>`
+              : `<div class="notif-empty">Belum ada pembaruan notifikasi saat ini.</div>`
+            }
+            <div class="confirm-modal-actions">
+              <button type="button" class="btn-pill btn-outline-dark" onclick="closeModal()">Tutup</button>
+              <button type="button" class="btn-pill btn-blue" onclick="navigateTo('student-history')">Lihat Riwayat</button>
+            </div>
+          </div>
+        `);
+
+        document.querySelectorAll("[data-notif-route]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const target = btn.getAttribute("data-notif-route");
+            if (target) global.navigateTo(target);
+          });
+        });
       });
     }
 
@@ -432,6 +540,45 @@
         renderStudentDashboard();
       });
     });
+
+    const heroEl = document.querySelector(".student-hero");
+    if (heroEl) {
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      heroEl.addEventListener("touchstart", function (e) {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        touchStartX = e.changedTouches[0].clientX;
+        touchStartY = e.changedTouches[0].clientY;
+      }, { passive: true });
+
+      heroEl.addEventListener("touchend", function (e) {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+          activeHeroSlide = dx < 0
+            ? (activeHeroSlide + 1) % HERO_SLIDES.length
+            : (activeHeroSlide - 1 + HERO_SLIDES.length) % HERO_SLIDES.length;
+          renderStudentDashboard();
+        }
+      }, { passive: true });
+    }
+
+    if (heroAutoSlideTimer) {
+      global.clearInterval(heroAutoSlideTimer);
+      heroAutoSlideTimer = null;
+    }
+
+    heroAutoSlideTimer = global.setInterval(function () {
+      if (!document.querySelector(".student-hero")) {
+        global.clearInterval(heroAutoSlideTimer);
+        heroAutoSlideTimer = null;
+        return;
+      }
+      activeHeroSlide = (activeHeroSlide + 1) % HERO_SLIDES.length;
+      renderStudentDashboard();
+    }, 7000);
   }
 
   function formatDateId(timestamp) {
@@ -491,11 +638,40 @@
   // ==========================================
   // F-03: HALAMAN MATERI EDUKASI BK
   // ==========================================
+  function getCategoryVisual(cat) {
+    const lower = String(cat || "").toLowerCase();
+    if (lower.includes("karir") || lower.includes("jurusan") || lower.includes("studi")) {
+      return { bg: "edu-thumb-blue", icon: "cap" };
+    }
+    if (lower.includes("mental") || lower.includes("cemas") || lower.includes("emosi")) {
+      return { bg: "edu-thumb-pink", icon: "heartSolid" };
+    }
+    if (lower.includes("panduan") || lower.includes("aturan")) {
+      return { bg: "edu-thumb-indigo", icon: "shieldHeart" };
+    }
+    return { bg: "edu-thumb-green", icon: "book" };
+  }
+
   function renderStudentEdukasi() {
     const appScreen = document.getElementById("app-screen");
     if (!appScreen) return;
 
+    const session = (global.RuangBKStorage && global.RuangBKStorage.getSession()) || {
+      nama: "Siswa",
+      detail: "SMA • Siswa"
+    };
+    const displayName = session.nama || session.name || "Siswa";
+    const initials = displayName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(function (part) { return part[0]; })
+      .join("")
+      .toUpperCase() || "S";
+
     const materials = global.RuangBKStorage ? global.RuangBKStorage.getMaterials() : [];
+    const schedules = global.RuangBKStorage ? global.RuangBKStorage.getSchedules() : [];
+    const availableCount = schedules.filter(function (s) { return s.tersedia !== false; }).length;
     const selectedArticle = selectedMaterialId
       ? materials.find(function (m) { return m.id === selectedMaterialId; })
       : null;
@@ -554,47 +730,122 @@
       : materials.filter(function (item) { return (item.kategori || "").trim() === activeEdukasiCategory; });
 
     const listHtml = `
-      <div class="subpage-wrap">
-        <header class="subpage-header">
-          <div>
-            <h1>Edukasi &amp; Informasi BK</h1>
-            <p>Materi bimbingan dari Guru BK untuk mendukung belajar, karir, dan kesehatan mentalmu.</p>
+      <div class="edu-page-wrap">
+        <header class="edu-topbar">
+          <div class="edu-topbar-left">
+            <span class="edu-topbar-icon">${svgIcon("info", 22)}</span>
+            <div>
+              <h1>Informasi BK</h1>
+              <p>Temukan berbagai informasi, tips, dan panduan seputar layanan BK.</p>
+            </div>
+          </div>
+
+          <div class="edu-topbar-right">
+            <span class="edu-safe-pill"><i></i>${escapeText(session.detail || "Siswa RuangBK")}</span>
+            <button type="button" class="student-bell" onclick="navigateTo('student-history')" aria-label="Riwayat Konseling">
+              ${svgIcon("bell", 19)}
+            </button>
+            <button type="button" class="student-avatar-btn" onclick="navigateTo('profile')" aria-label="Buka Profil Saya">
+              <span class="student-avatar">${escapeText(initials)}</span>
+            </button>
           </div>
         </header>
 
-        <div class="filter-chip-row" role="tablist" aria-label="Filter Kategori Materi">
-          ${categories.map(function (cat) {
-            return `<button type="button" class="filter-chip ${activeEdukasiCategory === cat ? "active" : ""}" data-edu-cat="${escapeText(cat)}">${escapeText(cat)}</button>`;
-          }).join("")}
-        </div>
+        <div class="edu-layout-grid">
+          <section class="edu-left-col">
+            <article class="edu-hero-banner">
+              <div class="edu-hero-copy">
+                <h2>Kenali, Pahami, dan<br>Manfaatkan Layanan BK</h2>
+                <p>BK hadir untuk mendukungmu dalam belajar, mengatasi masalah, dan meraih masa depan terbaik.</p>
+                <button type="button" class="edu-hero-cta" id="edu-hero-cta">
+                  <span>Pelajari Lebih Lanjut</span>
+                  ${svgIcon("arrowRight", 16)}
+                </button>
+              </div>
+              <img src="./assets/images/hero-minat-bakat.png" class="edu-hero-img" alt="Ilustrasi Informasi Layanan BK" />
+            </article>
 
-        ${filtered.length > 0
-          ? `<div class="edu-grid">
-              ${filtered.map(function (item) {
-                return `
-                  <article class="edu-article-card" data-edu-id="${escapeText(item.id)}" tabindex="0" role="button">
-                    <div class="edu-card-top">
-                      <span class="edu-cat-badge">${escapeText(item.kategori || "PANDUAN BK")}</span>
-                      <span class="edu-date-text">${escapeText(formatDateId(item.createdAt))}</span>
-                    </div>
-                    <h2 class="edu-card-title">${escapeText(item.judul)}</h2>
-                    <p class="edu-card-excerpt">${escapeText(item.isi)}</p>
-                    <div class="edu-card-footer">
-                      <span>Baca Selengkapnya</span>
-                      ${svgIcon("arrowRight", 15)}
-                    </div>
-                  </article>
-                `;
+            <div class="filter-chip-row" role="tablist" aria-label="Filter Kategori Materi">
+              ${categories.map(function (cat) {
+                return `<button type="button" class="filter-chip ${activeEdukasiCategory === cat ? "active" : ""}" data-edu-cat="${escapeText(cat)}">${escapeText(cat)}</button>`;
               }).join("")}
-            </div>`
-          : `<div class="subpage-empty-card">
-              <p>Belum ada materi edukasi pada kategori ini.</p>
-            </div>`
-        }
+            </div>
+
+            ${filtered.length > 0
+              ? `<div class="edu-cards-grid" id="edu-articles-list">
+                  ${filtered.map(function (item) {
+                    const visual = getCategoryVisual(item.kategori);
+                    return `
+                      <article class="edu-v2-card" data-edu-id="${escapeText(item.id)}" tabindex="0" role="button">
+                        <div class="edu-v2-thumb ${visual.bg}">
+                          ${svgIcon(visual.icon, 32, visual.icon === "heartSolid")}
+                        </div>
+                        <div class="edu-v2-body">
+                          <div class="edu-card-top">
+                            <span class="edu-cat-badge">${escapeText(item.kategori || "PANDUAN BK")}</span>
+                            <span class="edu-date-text">${escapeText(formatDateId(item.createdAt))}</span>
+                          </div>
+                          <h2 class="edu-v2-title">${escapeText(item.judul)}</h2>
+                          <p class="edu-v2-excerpt">${escapeText(item.isi)}</p>
+                          <div class="edu-card-footer">
+                            <span>Baca Selengkapnya</span>
+                            ${svgIcon("arrowRight", 14)}
+                          </div>
+                        </div>
+                      </article>
+                    `;
+                  }).join("")}
+                </div>`
+              : `<div class="subpage-empty-card">
+                  <p>Belum ada materi edukasi pada kategori ini.</p>
+                </div>`
+            }
+          </section>
+
+          <aside class="edu-right-col">
+            <article class="student-panel edu-announce-panel">
+              <div class="student-panel-title">
+                <h2>${svgIcon("megaphone", 18)} Pengumuman BK</h2>
+                <button type="button" class="student-panel-link" onclick="navigateTo('student-booking')">
+                  <span>Lihat Semua</span>
+                  ${svgIcon("arrowRight", 14)}
+                </button>
+              </div>
+              <div class="edu-announce-banner">
+                <img src="./assets/images/pengumuman-megaphone.svg" class="edu-announce-img" alt="Ilustrasi Pengumuman BK" />
+              </div>
+              <h3>Jadwal Konseling Semester Ini</h3>
+              <p>Pelayanan konseling dibuka Senin – Jumat. Saat ini tersedia <strong>${availableCount}</strong> slot jadwal aktif dari Guru BK.</p>
+              <button type="button" class="student-read" onclick="navigateTo('student-booking')">
+                <span>Ajukan Konseling</span>
+                ${svgIcon("arrowRight", 15)}
+              </button>
+            </article>
+
+            <article class="student-cheer">
+              <span class="student-cheer-icon">${svgIcon("heartSolid", 16, true)}</span>
+              <div class="student-cheer-copy">
+                <b>Kamu Hebat!</b>
+                <p>Teruslah berusaha dan jangan ragu untuk mencari bantuan.</p>
+              </div>
+              <img src="./assets/images/motivation-hill.svg" class="cheer-hill-img" alt="" aria-hidden="true" />
+            </article>
+          </aside>
+        </div>
       </div>
     `;
 
     appScreen.innerHTML = renderStudentShell("student-edukasi", listHtml);
+
+    const heroCta = document.getElementById("edu-hero-cta");
+    if (heroCta) {
+      heroCta.addEventListener("click", function () {
+        const listEl = document.getElementById("edu-articles-list");
+        if (listEl) {
+          listEl.scrollIntoView({ behavior: "smooth" });
+        }
+      });
+    }
 
     document.querySelectorAll("[data-edu-cat]").forEach(function (btn) {
       btn.addEventListener("click", function () {

@@ -263,6 +263,15 @@
       });
   }
 
+  function snapshotToMap(querySnapshot) {
+    const map = {};
+    if (!querySnapshot || typeof querySnapshot.forEach !== "function") return map;
+    querySnapshot.forEach(function (doc) {
+      map[doc.id] = doc.data() || {};
+    });
+    return map;
+  }
+
   function notifySync() {
     if (typeof syncCallback === "function") {
       syncCallback();
@@ -310,7 +319,7 @@
     },
 
     // ==========================================
-    // SINKRONISASI REAL-TIME & SEED DATA
+    // SINKRONISASI REAL-TIME & SEED DATA (FIRESTORE)
     // ==========================================
     syncFromFirebase: function (onUpdate) {
       if (typeof onUpdate === "function") {
@@ -320,29 +329,67 @@
       if (!db || listenersAttached) return;
       listenersAttached = true;
 
-      const nodeMap = [
+      const collectionMap = [
         { path: "materials", key: STORAGE_KEYS.MATERIALS },
         { path: "schedules", key: STORAGE_KEYS.SCHEDULES },
         { path: "consultations", key: STORAGE_KEYS.CONSULTATIONS },
         { path: "stories", key: STORAGE_KEYS.STORIES },
-        { path: "comments", key: STORAGE_KEYS.COMMENTS },
-        { path: "empathy", key: STORAGE_KEYS.EMPATHY },
         { path: "reports", key: STORAGE_KEYS.REPORTS }
       ];
 
-      nodeMap.forEach(function (entry) {
-        db.ref(entry.path).on(
-          "value",
-          function (snapshot) {
-            const val = snapshot.val() || {};
-            writeCache(entry.key, val);
+      collectionMap.forEach(function (entry) {
+        db.collection(entry.path).onSnapshot(
+          function (querySnapshot) {
+            writeCache(entry.key, snapshotToMap(querySnapshot));
             notifySync();
           },
           function (error) {
-            console.warn("[RuangBKStorage] Gagal sync node " + entry.path + ":", error && error.message);
+            console.warn("[RuangBKStorage] Gagal sync collection " + entry.path + ":", error && error.message);
           }
         );
       });
+
+      // Subcollection listeners untuk stories/{storyId}/comments & stories/{storyId}/empathy
+      if (typeof db.collectionGroup === "function") {
+        db.collectionGroup("comments").onSnapshot(
+          function (querySnapshot) {
+            const grouped = {};
+            querySnapshot.forEach(function (doc) {
+              const parentStory = doc.ref && doc.ref.parent && doc.ref.parent.parent;
+              if (!parentStory) return;
+              const sId = parentStory.id;
+              grouped[sId] = grouped[sId] || {};
+              grouped[sId][doc.id] = doc.data() || {};
+            });
+            writeCache(STORAGE_KEYS.COMMENTS, grouped);
+            notifySync();
+          },
+          function (error) {
+            console.warn("[RuangBKStorage] Gagal sync subcollection comments:", error && error.message);
+          }
+        );
+
+        db.collectionGroup("empathy").onSnapshot(
+          function (querySnapshot) {
+            const grouped = {};
+            querySnapshot.forEach(function (doc) {
+              const parentStory = doc.ref && doc.ref.parent && doc.ref.parent.parent;
+              if (!parentStory) return;
+              const sId = parentStory.id;
+              const data = doc.data() || {};
+              if (data.active !== false) {
+                grouped[sId] = grouped[sId] || {};
+                grouped[sId][doc.id] = true;
+              }
+            });
+            writeCache(STORAGE_KEYS.EMPATHY, grouped);
+            notifySync();
+          },
+          function (error) {
+            console.warn("[RuangBKStorage] Gagal sync subcollection empathy:", error && error.message);
+          }
+        );
+      }
     },
 
     seedInitialDataIfEmpty: async function () {
@@ -359,9 +406,14 @@
       await Promise.all(
         seeds.map(async function (item) {
           try {
-            const snap = await db.ref(item.path).limitToFirst(1).once("value");
-            if (!snap.exists()) {
-              await db.ref(item.path).set(item.data);
+            const snap = await db.collection(item.path).limit(1).get();
+            if (snap.empty) {
+              const batch = db.batch();
+              Object.keys(item.data).forEach(function (docId) {
+                const ref = db.collection(item.path).doc(docId);
+                batch.set(ref, item.data[docId]);
+              });
+              await batch.commit();
               writeCache(item.key, item.data);
             }
           } catch (err) {
@@ -372,63 +424,101 @@
     },
 
     // ==========================================
-    // USERS (users/$uid)
+    // USERS (users/{uid})
     // ==========================================
     getUser: async function (uid) {
       const db = getDb();
       if (!db || !uid) return null;
-      const snap = await db.ref("users/" + uid).once("value");
-      return snap.exists() ? snap.val() : null;
+      const snap = await db.collection("users").doc(uid).get();
+      return snap.exists ? snap.data() : null;
     },
 
     saveUser: async function (uid, profile) {
       const db = getDb();
-      if (!db || !uid) throw new Error("Firebase DB atau UID tidak tersedia.");
-      const payload = {
-        nama: profile.nama || "",
-        role: profile.role === "guru_bk" ? "guru_bk" : "siswa",
-        jenjang: profile.jenjang || "SMA",
-        sekolahKelas: profile.sekolahKelas || "",
-        nisn: profile.nisn || "",
-        createdAt: profile.createdAt || Date.now()
-      };
-      await db.ref("users/" + uid).set(payload);
+      if (!db || !uid) throw new Error("Firebase Firestore atau UID tidak tersedia.");
+      const role = profile.role === "guru_bk" ? "guru_bk" : "siswa";
+      const jenjang = profile.jenjang || "SMA";
+
+      const payload = role === "guru_bk"
+        ? {
+            nama: profile.nama || "",
+            role: "guru_bk",
+            jenjang: jenjang,
+            asalSekolah: profile.asalSekolah || "",
+            ruangDefault: profile.ruangDefault || "Ruang BK 1",
+            sekolahKelas: profile.sekolahKelas || (profile.asalSekolah ? "Guru BK • " + profile.asalSekolah : "Guru BK"),
+            createdAt: profile.createdAt || Date.now()
+          }
+        : {
+            nama: profile.nama || "",
+            role: "siswa",
+            nisn: profile.nisn || "",
+            jenjang: jenjang,
+            asalSekolah: profile.asalSekolah || "",
+            kelas: profile.kelas || "",
+            ...(jenjang !== "SMP" ? { jurusan: profile.jurusan || "" } : {}),
+            sekolahKelas: profile.sekolahKelas || "",
+            createdAt: profile.createdAt || Date.now()
+          };
+
+      await db.collection("users").doc(uid).set(payload);
       return payload;
     },
 
     updateUser: async function (uid, patch) {
       const db = getDb();
-      if (!db || !uid) throw new Error("Firebase DB atau UID tidak tersedia.");
-      await db.ref("users/" + uid).update(patch);
+      if (!db || !uid) throw new Error("Firebase Firestore atau UID tidak tersedia.");
+      await db.collection("users").doc(uid).set(patch, { merge: true });
     },
 
     updateUserProfile: async function (uid, payload) {
       const db = getDb();
       const session = this.getSession() || {};
-      const role = session.role === "guru_bk" || session.role === "counselor" ? "guru_bk" : "siswa";
+      let rawRole = payload.role || session.role;
+      if (!rawRole && db && uid) {
+        const existing = await this.getUser(uid);
+        if (existing && existing.role) rawRole = existing.role;
+      }
+      const role = rawRole === "guru_bk" || rawRole === "counselor" ? "guru_bk" : "siswa";
       const jenjang = session.jenjang || "SMA";
 
       const cleanPayload = role === "guru_bk"
         ? {
+            role: "guru_bk",
             nama: String(payload.nama || "").trim(),
             asalSekolah: String(payload.asalSekolah || "").trim(),
             ruangDefault: String(payload.ruangDefault || "").trim()
           }
         : {
+            role: "siswa",
             nama: String(payload.nama || "").trim(),
             asalSekolah: String(payload.asalSekolah || "").trim(),
             kelas: String(payload.kelas || "").trim(),
-            jurusan: jenjang === "SMP" ? "" : String(payload.jurusan || "").trim()
+            ...(jenjang !== "SMP" ? { jurusan: String(payload.jurusan || "").trim() } : {})
           };
 
       const sekolahKelas = role === "guru_bk"
-        ? (cleanPayload.asalSekolah || session.sekolahKelas || "Guru BK")
+        ? (cleanPayload.asalSekolah ? "Guru BK • " + cleanPayload.asalSekolah : (session.sekolahKelas || "Guru BK"))
         : ([cleanPayload.asalSekolah, cleanPayload.kelas, cleanPayload.jurusan].filter(Boolean).join(" • ") || session.sekolahKelas || "Siswa");
 
       cleanPayload.sekolahKelas = sekolahKelas;
 
       if (db && uid) {
-        await db.ref("users/" + uid).update(cleanPayload);
+        const firestoreWrite = Object.assign({}, cleanPayload);
+        const FieldValue = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
+        if (FieldValue && typeof FieldValue.delete === "function") {
+          if (role === "guru_bk") {
+            firestoreWrite.nisn = FieldValue.delete();
+            firestoreWrite.kelas = FieldValue.delete();
+            firestoreWrite.jurusan = FieldValue.delete();
+          } else {
+            firestoreWrite.ruangDefault = FieldValue.delete();
+            if (jenjang === "SMP") {
+              firestoreWrite.jurusan = FieldValue.delete();
+            }
+          }
+        }
+        await db.collection("users").doc(uid).set(firestoreWrite, { merge: true });
       }
 
       const updatedSession = Object.assign({}, session, cleanPayload, {
@@ -440,7 +530,7 @@
     },
 
     // ==========================================
-    // MATERIALS (materials/$materialId)
+    // MATERIALS (materials/{materialId})
     // ==========================================
     getMaterials: function () {
       return mapObjectToArray(readCache(STORAGE_KEYS.MATERIALS, SEED_MATERIALS), "id");
@@ -453,8 +543,8 @@
     fetchMaterials: async function () {
       const db = getDb();
       if (!db) return this.getMaterials();
-      const snap = await db.ref("materials").once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("materials").get();
+      const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.MATERIALS, val);
       return mapObjectToArray(val, "id");
     },
@@ -471,9 +561,8 @@
       const cache = readCache(STORAGE_KEYS.MATERIALS, {});
       let id = "mat-" + Date.now();
       if (db) {
-        const ref = db.ref("materials").push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("materials").add(payload);
+        id = ref.id;
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.MATERIALS, cache);
@@ -488,7 +577,7 @@
         writeCache(STORAGE_KEYS.MATERIALS, cache);
       }
       if (db) {
-        await db.ref("materials/" + materialId).update(patch);
+        await db.collection("materials").doc(materialId).update(patch);
       }
     },
 
@@ -498,12 +587,12 @@
       delete cache[materialId];
       writeCache(STORAGE_KEYS.MATERIALS, cache);
       if (db) {
-        await db.ref("materials/" + materialId).remove();
+        await db.collection("materials").doc(materialId).delete();
       }
     },
 
     // ==========================================
-    // SCHEDULES (schedules/$scheduleId)
+    // SCHEDULES (schedules/{scheduleId})
     // ==========================================
     getSchedules: function () {
       return mapObjectToArray(readCache(STORAGE_KEYS.SCHEDULES, SEED_SCHEDULES), "id");
@@ -512,8 +601,8 @@
     fetchSchedules: async function () {
       const db = getDb();
       if (!db) return this.getSchedules();
-      const snap = await db.ref("schedules").once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("schedules").get();
+      const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.SCHEDULES, val);
       return mapObjectToArray(val, "id");
     },
@@ -531,9 +620,8 @@
       const cache = readCache(STORAGE_KEYS.SCHEDULES, {});
       let id = "sch-" + Date.now();
       if (db) {
-        const ref = db.ref("schedules").push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("schedules").add(payload);
+        id = ref.id;
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.SCHEDULES, cache);
@@ -548,7 +636,7 @@
         writeCache(STORAGE_KEYS.SCHEDULES, cache);
       }
       if (db) {
-        await db.ref("schedules/" + scheduleId).update(patch);
+        await db.collection("schedules").doc(scheduleId).update(patch);
       }
     },
 
@@ -558,12 +646,12 @@
       delete cache[scheduleId];
       writeCache(STORAGE_KEYS.SCHEDULES, cache);
       if (db) {
-        await db.ref("schedules/" + scheduleId).remove();
+        await db.collection("schedules").doc(scheduleId).delete();
       }
     },
 
     // ==========================================
-    // CONSULTATIONS (consultations/$consultationId)
+    // CONSULTATIONS (consultations/{consultationId})
     // ==========================================
     getConsultations: function () {
       return mapObjectToArray(readCache(STORAGE_KEYS.CONSULTATIONS, {}), "id");
@@ -572,8 +660,8 @@
     fetchConsultations: async function () {
       const db = getDb();
       if (!db) return this.getConsultations();
-      const snap = await db.ref("consultations").once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("consultations").get();
+      const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.CONSULTATIONS, val);
       return mapObjectToArray(val, "id");
     },
@@ -589,14 +677,14 @@
         jam: data.jam || "",
         tempat: data.tempat || "",
         status: data.status || "menunggu",
+        alasanPenolakan: data.alasanPenolakan || "",
         createdAt: data.createdAt || Date.now()
       };
       const cache = readCache(STORAGE_KEYS.CONSULTATIONS, {});
       let id = "cns-" + Date.now();
       if (db) {
-        const ref = db.ref("consultations").push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("consultations").add(payload);
+        id = ref.id;
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.CONSULTATIONS, cache);
@@ -605,14 +693,19 @@
 
     updateConsultationStatus: async function (consultationId, status, extra) {
       const db = getDb();
-      const patch = Object.assign({ status: status }, extra || {});
+      const now = Date.now();
+      const patch = Object.assign({
+        status: status,
+        statusUpdatedAt: now,
+        updatedAt: now
+      }, extra || {});
       const cache = readCache(STORAGE_KEYS.CONSULTATIONS, {});
       if (cache[consultationId]) {
         cache[consultationId] = Object.assign({}, cache[consultationId], patch);
         writeCache(STORAGE_KEYS.CONSULTATIONS, cache);
       }
       if (db) {
-        await db.ref("consultations/" + consultationId).update(patch);
+        await db.collection("consultations").doc(consultationId).update(patch);
       }
     },
 
@@ -622,12 +715,12 @@
       delete cache[consultationId];
       writeCache(STORAGE_KEYS.CONSULTATIONS, cache);
       if (db) {
-        await db.ref("consultations/" + consultationId).remove();
+        await db.collection("consultations").doc(consultationId).delete();
       }
     },
 
     // ==========================================
-    // STORIES (stories/$storyId)
+    // STORIES (stories/{storyId})
     // ==========================================
     getStories: function () {
       return mapObjectToArray(readCache(STORAGE_KEYS.STORIES, SEED_STORIES), "id");
@@ -640,8 +733,8 @@
     fetchStories: async function () {
       const db = getDb();
       if (!db) return this.getStories();
-      const snap = await db.ref("stories").once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("stories").get();
+      const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.STORIES, val);
       return mapObjectToArray(val, "id");
     },
@@ -651,6 +744,7 @@
       const payload = {
         alias: data.alias || "Anonim #" + Math.floor(100 + Math.random() * 900),
         isi: data.isi || "",
+        kategori: data.kategori || "",
         authorUid: data.authorUid || "",
         status: data.status || "tampil",
         createdAt: data.createdAt || Date.now()
@@ -658,9 +752,8 @@
       const cache = readCache(STORAGE_KEYS.STORIES, {});
       let id = "story-" + Date.now();
       if (db) {
-        const ref = db.ref("stories").push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("stories").add(payload);
+        id = ref.id;
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.STORIES, cache);
@@ -675,7 +768,7 @@
         writeCache(STORAGE_KEYS.STORIES, cache);
       }
       if (db) {
-        await db.ref("stories/" + storyId).update({ status: status });
+        await db.collection("stories").doc(storyId).update({ status: status });
       }
     },
 
@@ -694,16 +787,22 @@
       writeCache(STORAGE_KEYS.EMPATHY, empathyCache);
 
       if (db) {
-        await Promise.all([
-          db.ref("stories/" + storyId).remove(),
-          db.ref("comments/" + storyId).remove(),
-          db.ref("empathy/" + storyId).remove()
+        const storyRef = db.collection("stories").doc(storyId);
+        const [commentsSnap, empathySnap] = await Promise.all([
+          storyRef.collection("comments").get(),
+          storyRef.collection("empathy").get()
         ]);
+
+        const batch = db.batch();
+        commentsSnap.forEach(function (doc) { batch.delete(doc.ref); });
+        empathySnap.forEach(function (doc) { batch.delete(doc.ref); });
+        batch.delete(storyRef);
+        await batch.commit();
       }
     },
 
     // ==========================================
-    // COMMENTS (comments/$storyId/$commentId)
+    // COMMENTS (stories/{storyId}/comments/{commentId})
     // ==========================================
     getComments: function (storyId) {
       const all = readCache(STORAGE_KEYS.COMMENTS, {});
@@ -713,8 +812,8 @@
     fetchComments: async function (storyId) {
       const db = getDb();
       if (!db) return this.getComments(storyId);
-      const snap = await db.ref("comments/" + storyId).once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("stories").doc(storyId).collection("comments").get();
+      const val = snapshotToMap(snap);
       const all = readCache(STORAGE_KEYS.COMMENTS, {});
       all[storyId] = val;
       writeCache(STORAGE_KEYS.COMMENTS, all);
@@ -733,9 +832,8 @@
       all[storyId] = all[storyId] || {};
       let id = "cmt-" + Date.now();
       if (db) {
-        const ref = db.ref("comments/" + storyId).push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("stories").doc(storyId).collection("comments").add(payload);
+        id = ref.id;
       }
       all[storyId][id] = payload;
       writeCache(STORAGE_KEYS.COMMENTS, all);
@@ -750,7 +848,7 @@
         writeCache(STORAGE_KEYS.COMMENTS, all);
       }
       if (db) {
-        await db.ref("comments/" + storyId + "/" + commentId).remove();
+        await db.collection("stories").doc(storyId).collection("comments").doc(commentId).delete();
       }
     },
 
@@ -778,7 +876,7 @@
     },
 
     // ==========================================
-    // EMPATHY (empathy/$storyId/$uid: true)
+    // EMPATHY (stories/{storyId}/empathy/{uid})
     // ==========================================
     getEmpathyMap: function (storyId) {
       const all = readCache(STORAGE_KEYS.EMPATHY, {});
@@ -796,7 +894,7 @@
         delete all[storyId][uid];
         writeCache(STORAGE_KEYS.EMPATHY, all);
         if (db) {
-          await db.ref("empathy/" + storyId + "/" + uid).remove();
+          await db.collection("stories").doc(storyId).collection("empathy").doc(uid).delete();
         }
         return false;
       }
@@ -804,13 +902,16 @@
       all[storyId][uid] = true;
       writeCache(STORAGE_KEYS.EMPATHY, all);
       if (db) {
-        await db.ref("empathy/" + storyId + "/" + uid).set(true);
+        await db.collection("stories").doc(storyId).collection("empathy").doc(uid).set({
+          active: true,
+          createdAt: Date.now()
+        });
       }
       return true;
     },
 
     // ==========================================
-    // REPORTS (reports/$reportId)
+    // REPORTS (reports/{reportId})
     // ==========================================
     getReports: function () {
       return mapObjectToArray(readCache(STORAGE_KEYS.REPORTS, {}), "id");
@@ -819,8 +920,8 @@
     fetchReports: async function () {
       const db = getDb();
       if (!db) return this.getReports();
-      const snap = await db.ref("reports").once("value");
-      const val = snap.val() || {};
+      const snap = await db.collection("reports").get();
+      const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.REPORTS, val);
       return mapObjectToArray(val, "id");
     },
@@ -830,6 +931,7 @@
       const payload = {
         jenisKonten: data.jenisKonten === "komentar" ? "komentar" : "cerita",
         kontenId: data.kontenId || "",
+        storyId: data.storyId || "",
         alasan: data.alasan || "",
         reporterUid: data.reporterUid || "",
         status: data.status || "baru",
@@ -838,9 +940,8 @@
       const cache = readCache(STORAGE_KEYS.REPORTS, {});
       let id = "rep-" + Date.now();
       if (db) {
-        const ref = db.ref("reports").push();
-        id = ref.key;
-        await ref.set(payload);
+        const ref = await db.collection("reports").add(payload);
+        id = ref.id;
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.REPORTS, cache);
@@ -855,7 +956,7 @@
         writeCache(STORAGE_KEYS.REPORTS, cache);
       }
       if (db) {
-        await db.ref("reports/" + reportId).update({ status: status });
+        await db.collection("reports").doc(reportId).update({ status: status });
       }
     },
 
@@ -871,11 +972,11 @@
       writeCache(STORAGE_KEYS.REPORTS, cache);
 
       if (db && matchingIds.length > 0) {
-        const updates = {};
+        const batch = db.batch();
         matchingIds.forEach(function (id) {
-          updates["reports/" + id + "/status"] = "ditinjau";
+          batch.update(db.collection("reports").doc(id), { status: "ditinjau" });
         });
-        await db.ref().update(updates);
+        await batch.commit();
       }
     },
 
@@ -885,7 +986,7 @@
       delete cache[reportId];
       writeCache(STORAGE_KEYS.REPORTS, cache);
       if (db) {
-        await db.ref("reports/" + reportId).remove();
+        await db.collection("reports").doc(reportId).delete();
       }
     }
   };

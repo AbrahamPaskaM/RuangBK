@@ -16,5 +16,5 @@ if (!firebase.apps.length) {
 window.RuangBKFirebase = {
   app: firebase.app(),
   auth: firebase.auth(),
-  db: firebase.database()
+  db: firebase.firestore()
 };

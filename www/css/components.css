@@ -39,21 +39,27 @@
 }
 
 @media (max-width: 768px) {
-  #bottom-nav-container::before {
-    content: '';
-    position: fixed;
-    bottom: calc(-16px - env(safe-area-inset-bottom));
-    left: 50%;
-    width: 100vw;
-    height: 92px;
-    transform: translateX(-50%);
-    background: linear-gradient(to top, var(--bg-canvas) 55%, rgba(244, 247, 254, 0) 100%);
-    pointer-events: none;
-    z-index: 0;
+  #bottom-nav-container {
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    padding: 0;
+    transform: none;
+    background: transparent;
   }
 
-  [data-theme="dark"] #bottom-nav-container::before {
-    background: linear-gradient(to top, var(--bg-canvas) 55%, rgba(11, 18, 32, 0) 100%);
+  #bottom-nav-container::before {
+    display: none;
+  }
+
+  .floating-bottom-nav {
+    max-width: 100%;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 20px 20px 0 0;
+    padding: 8px 14px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.24);
   }
 }
 

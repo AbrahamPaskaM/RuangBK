@@ -452,11 +452,13 @@
 
       const payload = isCounselor
         ? {
+            role: "guru_bk",
             nama: nama,
             asalSekolah: asalSekolahVal,
             ruangDefault: (document.getElementById("prof-ruang").value || "").trim()
           }
         : {
+            role: "siswa",
             nama: nama,
             asalSekolah: asalSekolahVal,
             kelas: (document.getElementById("prof-kelas").value || "").trim(),
@@ -617,6 +619,53 @@
   global.setAppTheme = setAppTheme;
   global.handleLogout = handleLogout;
 
-  document.addEventListener("deviceready", initApp, false);
+  function handleAndroidBackButton(event) {
+    const modal = document.getElementById("modal-overlay");
+    if (modal && modal.classList.contains("active")) {
+      event.preventDefault();
+      closeModal();
+      return;
+    }
+
+    if (currentScreen === "register") {
+      event.preventDefault();
+      navigateTo("login");
+      return;
+    }
+
+    const studentSubScreens = ["student-booking", "student-history", "student-safespace", "student-edukasi"];
+    const counselorSubScreens = ["counselor-schedule", "counselor-materials", "counselor-moderation"];
+
+    if (studentSubScreens.includes(currentScreen)) {
+      event.preventDefault();
+      navigateTo("student-dashboard");
+      return;
+    }
+
+    if (counselorSubScreens.includes(currentScreen)) {
+      event.preventDefault();
+      navigateTo("counselor-dashboard");
+      return;
+    }
+
+    if (currentScreen === "profile") {
+      event.preventDefault();
+      const session = global.RuangBKStorage.getSession();
+      const target = session && (session.role === "guru_bk" || session.role === "counselor")
+        ? "counselor-dashboard"
+        : "student-dashboard";
+      navigateTo(target);
+      return;
+    }
+
+    if (navigator.app && typeof navigator.app.exitApp === "function") {
+      navigator.app.exitApp();
+    }
+  }
+
+  document.addEventListener("deviceready", function () {
+    initApp();
+    document.addEventListener("backbutton", handleAndroidBackButton, false);
+  }, false);
   document.addEventListener("DOMContentLoaded", initApp, { once: true });
 }(window));

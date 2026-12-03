@@ -1063,6 +1063,7 @@ body {
   border: 0;
   padding: 0;
   background: transparent;
+  color: var(--blue-primary);
   font: 700 12.5px var(--font-family);
   cursor: pointer;
   white-space: nowrap;
@@ -1339,9 +1340,9 @@ body {
   .student-main {
     width: 100%;
     height: auto;
-    min-height: 0;
+    min-height: 100vh;
     overflow: visible;
-    padding: 20px 16px 84px;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));
     border-top-left-radius: 0;
   }
 

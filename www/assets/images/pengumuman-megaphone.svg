@@ -1,0 +1,27 @@
+<svg width="260" height="120" viewBox="0 0 260 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgWave" x1="0" y1="0" x2="260" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DBEAFE"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <linearGradient id="megaBody" x1="88" y1="30" x2="165" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="megaRim" x1="152" y1="22" x2="178" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="120" rx="14" fill="url(#bgWave)" fill-opacity="0.35"/>
+  <circle cx="52" cy="96" r="46" fill="#93C5FD" fill-opacity="0.22"/>
+  <circle cx="218" cy="24" r="38" fill="#60A5FA" fill-opacity="0.2"/>
+  <path d="M188 46L203 38" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+  <path d="M192 59H210" stroke="#3B82F6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M188 72L203 80" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/>
+  <path d="M104 71L113 96C114.4 99.8 118 102 122 102H125C128.5 102 131 98.5 129.8 95.2L121 71H104Z" fill="#1E3A8A"/>
+  <path d="M89 51C89 47.6863 91.6863 45 95 45H114L159 24C163.5 21.9 168.5 25.2 168.5 30.2V75.8C168.5 80.8 163.5 84.1 159 82L114 61H95C91.6863 61 89 58.3137 89 55V51Z" fill="url(#megaBody)"/>
+  <ellipse cx="166" cy="53" rx="9" ry="28" fill="url(#megaRim)"/>
+  <ellipse cx="166" cy="53" rx="4.5" ry="18" fill="#1E3A8A" fill-opacity="0.45"/>
+  <rect x="78" y="47" width="14" height="12" rx="6" fill="#60A5FA"/>
+</svg>

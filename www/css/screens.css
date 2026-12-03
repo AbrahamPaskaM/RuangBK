@@ -1709,6 +1709,7 @@
     color: var(--text-secondary);
     display: -webkit-box;
     -webkit-line-clamp: 3;
+    line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -2613,6 +2614,7 @@
     color: var(--text-secondary);
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
@@ -3365,22 +3367,24 @@
     }
 
     .cns-kpi-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: 1fr;
         gap: 10px;
     }
 
     .cns-stat-card {
-        padding: 12px;
-        gap: 10px;
+        padding: 13px 15px;
+        gap: 12px;
     }
 
     .cns-stat-icon {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
     }
 
-    .cns-kpi-row .cns-stat-card:last-child {
-        grid-column: 1 / -1;
+    .cns-stat-sub {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
     }
 
     .cns-filter-row {
@@ -3415,15 +3419,19 @@
     .cns-hero-banner {
         flex-direction: column;
         align-items: flex-start;
-        padding: 24px 20px 0;
+        min-height: auto;
+        padding: 20px 18px 0;
+        gap: 12px;
     }
 
     .cns-hero-left {
         max-width: 100%;
+        gap: 8px;
     }
 
     .cns-hero-left h2 {
-        font-size: 21px;
+        font-size: 19px;
+        line-height: 1.25;
     }
 
     .cns-hero-illustration {
@@ -3431,7 +3439,7 @@
         right: auto;
         bottom: auto;
         max-width: 100%;
-        height: 175px;
+        height: 145px;
         align-self: flex-end;
         -webkit-mask-image: none;
         mask-image: none;
@@ -3445,6 +3453,417 @@
     .cns-session-col-actions {
         justify-content: flex-start;
         flex-wrap: wrap;
+    }
+}
+
+/* ==========================================================================
+   NOTIFICATION MODAL (SISWA & GURU BK)
+   ========================================================================== */
+.notif-modal-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.notif-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.notif-modal-head h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.notif-count-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--blue-light-bg);
+    color: var(--blue-primary);
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.notif-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.notif-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: var(--surface-soft);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.notif-item:hover {
+    border-color: var(--blue-primary);
+    transform: translateY(-1px);
+}
+
+.notif-item-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.notif-item-icon.notif-amber { background: var(--soft-orange); color: #D97706; }
+.notif-item-icon.notif-green { background: var(--soft-green); color: #059669; }
+.notif-item-icon.notif-red { background: var(--soft-pink); color: #E11D48; }
+.notif-item-icon.notif-blue { background: var(--blue-light-bg); color: var(--blue-primary); }
+
+.notif-item-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.notif-item-body strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.notif-item-body small {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.notif-item-arrow {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.notif-empty {
+    padding: 24px 16px;
+    text-align: center;
+    border-radius: 14px;
+    background: var(--surface-soft);
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+/* ==========================================================================
+   INFORMASI BK REDESIGN (F-03)
+   ========================================================================== */
+.edu-page-wrap {
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.edu-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.edu-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.edu-topbar-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #2563EB, #1D4ED8);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+}
+
+.edu-topbar-left h1 {
+    margin: 0 0 2px;
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.edu-topbar-left p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+}
+
+.edu-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.edu-safe-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--soft-green);
+    color: var(--green-success);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.edu-safe-pill i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green-success);
+}
+
+.edu-layout-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) minmax(290px, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.edu-left-col,
+.edu-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+}
+
+.edu-hero-banner {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px;
+    padding: 28px 32px;
+    min-height: 224px;
+    background: linear-gradient(120deg, #1E40AF 0%, #2563EB 55%, #3B82F6 100%);
+    box-shadow: 0 14px 32px rgba(37, 99, 235, 0.22);
+    display: flex;
+    align-items: center;
+}
+
+.edu-hero-copy {
+    position: relative;
+    z-index: 2;
+    max-width: 54%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.edu-hero-copy h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #FFFFFF;
+}
+
+.edu-hero-copy p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.edu-hero-cta {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #1D4ED8;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+}
+
+.edu-hero-img {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+    width: auto;
+    max-width: 48%;
+    object-fit: contain;
+    pointer-events: none;
+    z-index: 1;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 22%);
+    mask-image: linear-gradient(to right, transparent 0%, black 22%);
+}
+
+.edu-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.edu-v2-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    padding: 16px;
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.edu-v2-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--blue-primary);
+    box-shadow: var(--shadow-md);
+}
+
+.edu-v2-thumb {
+    width: 90px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.edu-thumb-blue { background: var(--blue-light-bg); color: var(--blue-primary); }
+.edu-thumb-pink { background: var(--soft-pink); color: #EC4899; }
+.edu-thumb-indigo { background: rgba(99, 102, 241, 0.16); color: #6366F1; }
+.edu-thumb-green { background: var(--soft-green); color: var(--green-success); }
+
+.edu-v2-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.edu-v2-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    line-height: 1.35;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.edu-v2-excerpt {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.edu-announce-panel .student-panel-title h2 svg {
+    color: var(--blue-primary);
+}
+
+.edu-announce-banner {
+    height: 116px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #DBEAFE 0%, #EFF6FF 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.edu-announce-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+[data-theme="dark"] .edu-announce-banner {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.24) 0%, rgba(59, 130, 246, 0.12) 100%);
+    color: #60A5FA;
+}
+
+.edu-announce-panel h3 {
+    margin: 0 0 6px;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.edu-announce-panel p {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 1180px) {
+    .edu-layout-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .edu-cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .edu-hero-banner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 22px 20px 0;
+    }
+
+    .edu-hero-copy {
+        max-width: 100%;
+    }
+
+    .edu-hero-img {
+        position: relative;
+        right: auto;
+        bottom: auto;
+        max-width: 100%;
+        height: 165px;
+        align-self: flex-end;
+        -webkit-mask-image: none;
+        mask-image: none;
     }
 }
 
@@ -4102,4 +4521,274 @@
     .prof-form-actions .btn-pill {
         width: 100%;
     }
+}
+
+/* ==========================================================================
+   DARK & LIGHT MODE BUTTON / BADGE CONTRAST OVERRIDES
+   ========================================================================== */
+[data-theme="dark"] .btn-outline-dark {
+    background: var(--surface-soft);
+    color: var(--text-primary);
+    border-color: #475569;
+}
+
+[data-theme="dark"] .btn-outline-dark:hover {
+    background: #26334D;
+    color: #FFFFFF;
+    border-color: #64748B;
+}
+
+[data-theme="dark"] .btn-navy {
+    background: #1E293B;
+    color: #F8FAFC;
+    border-color: #334155;
+}
+
+[data-theme="dark"] .btn-navy:hover {
+    background: #334155;
+}
+
+[data-theme="dark"] .student-panel-link,
+[data-theme="dark"] .cns-link-btn,
+[data-theme="dark"] .edu-card-footer {
+    color: #60A5FA;
+}
+
+[data-theme="dark"] .ss-cat-chip.active,
+[data-theme="dark"] .topic-chip.active,
+[data-theme="dark"] .edu-cat-badge,
+[data-theme="dark"] .cns-day-badge,
+[data-theme="dark"] .cns-role-pill,
+[data-theme="dark"] .notif-count-pill,
+[data-theme="dark"] .safespace-anon-chip,
+[data-theme="dark"] .ss-story-tag {
+    color: #93C5FD;
+}
+
+[data-theme="dark"] .report-reason-chip.active,
+[data-theme="dark"] .safespace-action-pill.liked,
+[data-theme="dark"] .btn-cancel-consult,
+[data-theme="dark"] .history-reject-box,
+[data-theme="dark"] .prof-logout-btn {
+    color: #FDA4AF;
+}
+
+[data-theme="dark"] .btn-cancel-consult {
+    border-color: rgba(251, 113, 133, 0.45);
+}
+
+[data-theme="dark"] .history-status-badge.status-amber {
+    color: #FBBF24;
+}
+
+[data-theme="dark"] .history-status-badge.status-green {
+    color: #6EE7B7;
+}
+
+[data-theme="dark"] .history-status-badge.status-red {
+    color: #FDA4AF;
+}
+
+[data-theme="dark"] .history-status-badge.status-blue {
+    color: #93C5FD;
+}
+
+[data-theme="dark"] .btn-toggle-pass:hover {
+    color: #CBD5E1;
+}
+
+/* ==========================================================================
+   SOLID HIGH-CONTRAST BUTTONS, PILLS & BANNERS (SERAGAM & TANPA GLOW)
+   ========================================================================== */
+/* 1. Matikan seluruh efek glow / shadow berlebih pada tombol, ikon, dan banner */
+.btn-pill,
+.btn-blue,
+.schedule-cta-pill,
+.filter-chip.active,
+.cns-filter-chip.active,
+.ss-filter-tab.active,
+.theme-option-btn.active,
+.student-hero,
+.student-hero-cta,
+.student-hero-cta:hover,
+.cns-hero-banner,
+.cns-hero-btn,
+.cns-announcement-banner,
+.cns-announce-btn,
+.edu-hero-banner,
+.edu-hero-cta,
+.ss-hero-banner,
+.ss-hero-btn,
+.cns-avatar-circle,
+.student-avatar,
+.edu-topbar-icon,
+.ss-title-icon,
+.auth-hero,
+.schedule-slot-card.selected {
+    box-shadow: none !important;
+}
+
+/* 2. Seragamkan Pill Identitas Pengguna / Sekolah di Semua Halaman */
+.student-school-pill,
+.edu-safe-pill,
+.cns-role-pill {
+    background: #2563EB !important;
+    border: 1px solid #2563EB !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+}
+
+.student-school-pill svg,
+.edu-safe-pill svg,
+.cns-role-pill svg {
+    color: #FFFFFF !important;
+}
+
+.edu-safe-pill i {
+    background: #FFFFFF !important;
+}
+
+/* 3. Seragamkan Chip Aktif, Badge Kategori & Tag menjadi Solid Biru + Teks Putih */
+.filter-chip.active,
+.cns-filter-chip.active,
+.ss-filter-tab.active,
+.ss-cat-chip.active,
+.topic-chip.active,
+.edu-cat-badge,
+.cns-day-badge,
+.notif-count-pill,
+.safespace-anon-chip,
+.ss-story-tag,
+.schedule-cta-pill {
+    background: #2563EB !important;
+    border-color: #2563EB !important;
+    color: #FFFFFF !important;
+}
+
+.schedule-cta-pill:hover {
+    background: #1D4ED8 !important;
+}
+
+/* 4. Tombol Merah Terang + Teks Putih (Batalkan Pengajuan, Tolak, Hapus, Logout, Like) */
+.btn-cancel-consult,
+.btn-danger,
+.cns-act-reject,
+.safespace-icon-btn.danger,
+.prof-logout-btn,
+.safespace-action-pill.liked {
+    background: #EF4444 !important;
+    border-color: #EF4444 !important;
+    color: #FFFFFF !important;
+}
+
+.btn-cancel-consult:hover,
+.btn-danger:hover,
+.cns-act-reject:hover,
+.safespace-icon-btn.danger:hover,
+.prof-logout-btn:hover,
+.safespace-action-pill.liked:hover {
+    background: #DC2626 !important;
+    border-color: #DC2626 !important;
+    color: #FFFFFF !important;
+}
+
+/* 5. Tombol Aksi Sukses / Selesai Solid Hijau + Teks Putih */
+.cns-act-done,
+.student-read,
+.counselor-mod-safe {
+    background: #059669 !important;
+    color: #FFFFFF !important;
+}
+
+.cns-act-done:hover,
+.student-read:hover {
+    background: #047857 !important;
+    color: #FFFFFF !important;
+}
+
+/* 6. Tombol Aksi Setujui / Utama Solid Biru + Teks Putih */
+.cns-act-approve {
+    background: #2563EB !important;
+    color: #FFFFFF !important;
+}
+
+.cns-act-approve:hover {
+    background: #1D4ED8 !important;
+}
+
+/* 7. Badge Status Semantik Solid + Teks Putih */
+.history-status-badge.status-amber,
+.cns-session-badge.cns-badge-amber {
+    background: #D97706 !important;
+    color: #FFFFFF !important;
+}
+
+.history-status-badge.status-green,
+.cns-session-badge.cns-badge-green,
+.schedule-status-badge,
+.slot-badge-avail,
+.safespace-privacy-pill {
+    background: #059669 !important;
+    color: #FFFFFF !important;
+}
+
+.history-status-badge.status-red,
+.cns-session-badge.cns-badge-red {
+    background: #EF4444 !important;
+    color: #FFFFFF !important;
+}
+
+.history-status-badge.status-blue,
+.cns-session-badge.cns-badge-blue {
+    background: #2563EB !important;
+    color: #FFFFFF !important;
+}
+
+/* 8. Banner Alasan Penolakan & Peringatan Moderasi Solid Merah + Teks Putih */
+.history-reject-box,
+.counselor-mod-alert {
+    background: #EF4444 !important;
+    color: #FFFFFF !important;
+}
+
+.counselor-mod-alert p,
+.counselor-mod-alert strong,
+.history-reject-box strong {
+    color: #FFFFFF !important;
+}
+
+.report-reason-chip.active {
+    background: #EF4444 !important;
+    border-color: #EF4444 !important;
+    color: #FFFFFF !important;
+}
+
+.auth-error-msg {
+    margin: -2px 0 2px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #EF4444;
+    text-align: left;
+}
+
+.schedule-active-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.schedule-status-badge.status-amber {
+    background: #D97706 !important;
+    color: #FFFFFF !important;
+}
+
+.schedule-status-badge.status-red {
+    background: #EF4444 !important;
+    color: #FFFFFF !important;
+}
+
+.schedule-status-badge.status-green {
+    background: #059669 !important;
+    color: #FFFFFF !important;
 }
