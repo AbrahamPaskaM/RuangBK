@@ -207,12 +207,11 @@
     });
   }
 
-  function renderStoryCard(story, currentUid) {
-    const empathyMap = global.RuangBKStorage.getEmpathyMap(story.id);
-    const empathyCount = Object.keys(empathyMap).length;
-    const likedByMe = Boolean(empathyMap[currentUid]);
+  function renderStoryCard(story) {
+    const empathyCount = global.RuangBKStorage.getEmpathyCount(story.id);
+    const likedByMe = global.RuangBKStorage.hasEmpathy(story.id);
     const comments = global.RuangBKStorage.getComments(story.id);
-    const isOwner = story.authorUid && story.authorUid === currentUid;
+    const isOwner = global.RuangBKStorage.isStoryOwner(story.id);
 
     return `
       <article class="safespace-card">
@@ -300,10 +299,9 @@
     const comments = global.RuangBKStorage.getComments(story.id).slice().sort(function (a, b) {
       return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
     });
-    const empathyMap = global.RuangBKStorage.getEmpathyMap(story.id);
-    const empathyCount = Object.keys(empathyMap).length;
-    const likedByMe = Boolean(empathyMap[currentUid]);
-    const isOwner = story.authorUid && story.authorUid === currentUid;
+    const empathyCount = global.RuangBKStorage.getEmpathyCount(story.id);
+    const likedByMe = global.RuangBKStorage.hasEmpathy(story.id);
+    const isOwner = global.RuangBKStorage.isStoryOwner(story.id);
 
     const detailHtml = `
       <div class="subpage-wrap">
@@ -440,8 +438,8 @@
     const list = visibleStories.slice();
     if (activeFeedTab === "popular") {
       return list.sort(function (a, b) {
-        const countA = Object.keys(global.RuangBKStorage.getEmpathyMap(a.id)).length;
-        const countB = Object.keys(global.RuangBKStorage.getEmpathyMap(b.id)).length;
+        const countA = global.RuangBKStorage.getEmpathyCount(a.id);
+        const countB = global.RuangBKStorage.getEmpathyCount(b.id);
         if (countB !== countA) return countB - countA;
         return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
       });
@@ -546,7 +544,7 @@
 
             <div class="safespace-feed-list">
               ${sortedStories.length > 0
-                ? sortedStories.map(function (story) { return renderStoryCard(story, currentUid); }).join("")
+                ? sortedStories.map(function (story) { return renderStoryCard(story); }).join("")
                 : `<div class="subpage-empty-card"><p>Belum ada cerita di Safe Space. Mulailah berbagi cerita positif pertamamu.</p></div>`
               }
             </div>

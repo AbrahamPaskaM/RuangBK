@@ -17,32 +17,6 @@ const ICON_EYE_ON = `
   </svg>
 `;
 
-const DEMO_ACCOUNTS = {
-  siswa: {
-    email: "siswa@ruangbk.test",
-    password: "RuangBK123!",
-    profile: {
-      nama: "Aditya Pratama",
-      role: "siswa",
-      jenjang: "SMA",
-      sekolahKelas: "SMAN 1 • Kelas XI-2",
-      nisn: "0012345678"
-    }
-  },
-  guru_bk: {
-    email: "guru@ruangbk.test",
-    password: "RuangBK123!",
-    profile: {
-      nama: "Ibu Ratna Sari, S.Pd",
-      role: "guru_bk",
-      jenjang: "SMA",
-      asalSekolah: "SMAN 1",
-      ruangDefault: "Ruang BK 1",
-      sekolahKelas: "Guru BK • SMAN 1"
-    }
-  }
-};
-
 function getFirebaseAuth() {
   if (!window.RuangBKFirebase || !window.RuangBKFirebase.auth) {
     throw new Error("Firebase Authentication belum terinisialisasi.");
@@ -74,10 +48,13 @@ function formatFirebaseAuthError(error) {
 
 function buildSessionFromProfile(uid, email, profile) {
   const safeProfile = profile || {};
-  const role = safeProfile.role === "guru_bk" ? "guru_bk" : "siswa";
+  const role = safeProfile.role === "admin"
+    ? "admin"
+    : safeProfile.role === "guru_bk" ? "guru_bk" : "siswa";
   const nama = safeProfile.nama || email || "Pengguna";
   const jenjang = safeProfile.jenjang || "SMA";
-  const sekolahKelas = safeProfile.sekolahKelas || (role === "guru_bk" ? "Guru BK" : "Siswa");
+  const sekolahKelas = safeProfile.sekolahKelas
+    || (role === "admin" ? "Admin Sekolah" : role === "guru_bk" ? "Guru BK" : "Siswa");
 
   return {
     uid: uid,
@@ -85,6 +62,7 @@ function buildSessionFromProfile(uid, email, profile) {
     nama: nama,
     name: nama,
     role: role,
+    status: safeProfile.status || "aktif",
     jenjang: jenjang,
     asalSekolah: safeProfile.asalSekolah || "",
     kelas: safeProfile.kelas || "",
@@ -92,8 +70,21 @@ function buildSessionFromProfile(uid, email, profile) {
     ruangDefault: safeProfile.ruangDefault || "",
     sekolahKelas: sekolahKelas,
     nisn: safeProfile.nisn || "",
-    detail: role === "guru_bk" ? sekolahKelas : `${jenjang} • ${sekolahKelas}`
+    nip: safeProfile.nip || "",
+    detail: role === "admin"
+      ? "Admin Sekolah"
+      : role === "guru_bk" ? sekolahKelas : `${jenjang} • ${sekolahKelas}`
   };
+}
+
+function validateStudentRegistration(form) {
+  if (!form.nama || !form.email) return "Nama dan email wajib diisi.";
+  if (!["SMP", "SMA", "SMK"].includes(form.jenjang)) {
+    return "Pilih jenjang pendidikan (SMP, SMA, atau SMK).";
+  }
+  if (!/^\d{10}$/.test(form.nisn)) return "NISN harus terdiri dari 10 angka.";
+  if (form.password.length < 8) return "Password minimal 8 karakter.";
+  return "";
 }
 
 function bindPasswordToggle(toggleBtnId, inputId) {
@@ -110,27 +101,28 @@ function bindPasswordToggle(toggleBtnId, inputId) {
 }
 
 // ==========================================
-// SCREEN 01: LOGIN & SIMULASI PERAN
+// SCREEN 01: LOGIN
 // ==========================================
-function renderLoginScreen() {
+function renderLoginScreen(roleInput) {
+  const loginRole = roleInput === "guru_bk" ? "guru_bk" : "siswa";
+  const isTeacherLogin = loginRole === "guru_bk";
   const appScreen = document.getElementById("app-screen");
 
   appScreen.innerHTML = `
-    <div class="auth-screen">
+    <div class="auth-screen${isTeacherLogin ? " auth-screen-teacher" : ""}">
       <header class="auth-hero">
         <div class="brand-center-row">
           ${APP_LOGO_SVG}
           <h1>RuangBK</h1>
         </div>
-        <p>Layanan Bimbingan & Konseling<br />Digital Sekolah</p>
+        <p>${isTeacherLogin ? "Portal Guru Bimbingan & Konseling" : "Layanan Bimbingan & Konseling<br />Digital Sekolah"}</p>
       </header>
 
       <section class="auth-body">
-        <!-- Kartu Form Login -->
         <div class="card-box">
           <div class="card-header-center">
-            <h2>Selamat datang kembali</h2>
-            <p>Ruang aman untuk tumbuh bersama</p>
+            <h2>${isTeacherLogin ? "Masuk sebagai Guru BK" : "Selamat datang kembali"}</h2>
+            <p>${isTeacherLogin ? "Gunakan akun resmi yang diberikan sekolah" : "Ruang aman untuk tumbuh bersama"}</p>
           </div>
 
           <form id="login-form" class="form-stack">
@@ -138,7 +130,7 @@ function renderLoginScreen() {
               type="email"
               id="login-identity"
               class="input-box"
-              placeholder="Email"
+              placeholder="${isTeacherLogin ? "Email akun Guru BK" : "Email"}"
               required
             />
 
@@ -157,25 +149,15 @@ function renderLoginScreen() {
 
             <p id="login-error-msg" class="auth-error-msg" role="alert" hidden></p>
 
-            <button type="submit" id="btn-login-submit" class="btn-pill btn-blue">Masuk</button>
+            <button type="submit" id="btn-login-submit" class="btn-pill btn-blue">${isTeacherLogin ? "Masuk ke Portal Guru" : "Masuk"}</button>
           </form>
 
-          <div class="auth-link-row">
-            Belum punya akun? <a href="#" id="go-to-register">Daftar sebagai Siswa</a>
-          </div>
-        </div>
-
-        <!-- Kartu Simulasi Masuk Cepat -->
-        <div class="card-box">
-          <div class="simulation-title">Simulasi Masuk Cepat:</div>
-          <div class="simulation-actions">
-            <button type="button" class="btn-pill btn-outline-dark" onclick="handleQuickLogin('siswa')">
-              Masuk sebagai Siswa
-            </button>
-            <button type="button" class="btn-pill btn-navy" onclick="handleQuickLogin('guru_bk')">
-              Masuk sebagai Guru BK
-            </button>
-          </div>
+          ${isTeacherLogin
+            ? `<p class="register-info-note">Akun Guru BK hanya dapat dibuat atau diaktifkan oleh admin sekolah.</p>
+              <div class="auth-link-row">Bukan Guru BK? <a href="#" id="switch-login-role">Masuk sebagai Siswa</a></div>`
+            : `<div class="auth-link-row">Belum punya akun? <a href="#" id="go-to-register">Daftar sebagai Siswa</a></div>
+              <div class="auth-link-row">Guru BK? <a href="#" id="switch-login-role">Masuk khusus Guru BK</a></div>`
+          }
         </div>
 
         <footer class="auth-footer">
@@ -188,10 +170,17 @@ function renderLoginScreen() {
   // Toggle Show/Hide Password
   bindPasswordToggle("toggle-login-pass", "login-password");
 
-  // Pindah ke Screen 01B (Register)
-  document.getElementById("go-to-register").addEventListener("click", function (e) {
+  const registerLink = document.getElementById("go-to-register");
+  if (registerLink) {
+    registerLink.addEventListener("click", function (e) {
+      e.preventDefault();
+      renderRegisterScreen();
+    });
+  }
+
+  document.getElementById("switch-login-role").addEventListener("click", function (e) {
     e.preventDefault();
-    renderRegisterScreen();
+    renderLoginScreen(isTeacherLogin ? "siswa" : "guru_bk");
   });
 
   // Submit Login Firebase Auth
@@ -227,16 +216,44 @@ function renderLoginScreen() {
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Memproses...";
+    window.RuangBKLoginPending = true;
 
     try {
       const auth = getFirebaseAuth();
       const cred = await auth.signInWithEmailAndPassword(email, password);
       const profile = await RuangBKStorage.getUser(cred.user.uid);
+      if (!profile || !["admin", "guru_bk", "siswa"].includes(profile.role)) {
+        await auth.signOut();
+        RuangBKStorage.clearSession();
+        throw new Error("Profil akun tidak ditemukan atau perannya tidak valid. Hubungi admin sekolah.");
+      }
+      const actualRole = profile.role;
+
+      if (actualRole === "guru_bk" && profile.status === "nonaktif") {
+        await auth.signOut();
+        RuangBKStorage.clearSession();
+        throw new Error("Akun Guru BK Anda sedang dinonaktifkan oleh Admin Sekolah.");
+      }
+
+      const allowedInTeacherPortal = actualRole === "admin" || actualRole === "guru_bk";
+      if ((loginRole === "guru_bk" && !allowedInTeacherPortal)
+        || (loginRole === "siswa" && actualRole !== "siswa")) {
+        await auth.signOut();
+        RuangBKStorage.clearSession();
+        throw new Error(isTeacherLogin
+          ? "Akun ini bukan akun Guru BK. Gunakan mode masuk Siswa."
+          : actualRole === "admin"
+            ? "Akun Admin Sekolah harus masuk melalui portal Guru BK."
+            : "Akun Guru BK harus masuk melalui mode khusus Guru BK.");
+      }
+
       const session = buildSessionFromProfile(cred.user.uid, cred.user.email, profile);
 
       RuangBKStorage.setSession(session);
       showToast(`Selamat datang, ${session.nama}.`);
-      navigateTo(session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard");
+      navigateTo(session.role === "admin"
+        ? "admin-dashboard"
+        : session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard");
     } catch (error) {
       const msg = formatFirebaseAuthError(error);
       if (loginErrorEl) {
@@ -245,9 +262,10 @@ function renderLoginScreen() {
       }
       showToast(msg);
     } finally {
+      window.RuangBKLoginPending = false;
       if (document.getElementById("btn-login-submit")) {
         submitBtn.disabled = false;
-        submitBtn.textContent = "Masuk";
+        submitBtn.textContent = isTeacherLogin ? "Masuk ke Portal Guru" : "Masuk";
       }
     }
   });
@@ -302,7 +320,7 @@ function renderRegisterScreen() {
           </form>
 
           <p class="register-info-note">
-            Akun Guru BK disediakan oleh pihak sekolah atau gunakan Simulasi Masuk Cepat di halaman Login
+            Pendaftaran mandiri hanya tersedia untuk siswa. Akun Guru BK dibuat atau diaktifkan oleh admin sekolah.
           </p>
 
           <div class="register-bottom-link">
@@ -332,25 +350,21 @@ function renderRegisterScreen() {
     const password = document.getElementById("reg-password").value;
     const submitBtn = document.getElementById("btn-register-submit");
 
-    if (!nama || !email) {
-      showToast("Nama dan email wajib diisi.");
-      return;
-    }
-    if (!["SMP", "SMA", "SMK"].includes(jenjang)) {
-      showToast("Pilih jenjang pendidikan (SMP, SMA, atau SMK).");
-      return;
-    }
-    if (!/^\d{10}$/.test(nisn)) {
-      showToast("NISN harus terdiri dari 10 angka.");
-      return;
-    }
-    if (password.length < 8) {
-      showToast("Password minimal 8 karakter.");
+    const validationError = validateStudentRegistration({
+      nama: nama,
+      email: email,
+      jenjang: jenjang,
+      nisn: nisn,
+      password: password
+    });
+    if (validationError) {
+      showToast(validationError);
       return;
     }
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Mendaftarkan...";
+    window.RuangBKLoginPending = true;
 
     try {
       const auth = getFirebaseAuth();
@@ -371,6 +385,7 @@ function renderRegisterScreen() {
     } catch (error) {
       showToast(formatFirebaseAuthError(error));
     } finally {
+      window.RuangBKLoginPending = false;
       if (document.getElementById("btn-register-submit")) {
         submitBtn.disabled = false;
         submitBtn.textContent = "Daftar Sekarang";
@@ -379,58 +394,8 @@ function renderRegisterScreen() {
   });
 }
 
-// ==========================================
-// SIMULASI MASUK CEPAT (FIREBASE DEMO AUTH)
-// ==========================================
-async function handleQuickLogin(roleInput) {
-  const normalizedRole =
-    roleInput === "counselor" || roleInput === "guru_bk"
-      ? "guru_bk"
-      : roleInput === "student" || roleInput === "siswa"
-        ? "siswa"
-        : null;
-
-  if (!normalizedRole) {
-    showToast("Peran masuk tidak dikenali.");
-    return;
-  }
-
-  const demo = DEMO_ACCOUNTS[normalizedRole];
-  showToast("Menghubungkan akun demo...");
-
-  try {
-    const auth = getFirebaseAuth();
-    let cred;
-
-    try {
-      cred = await auth.signInWithEmailAndPassword(demo.email, demo.password);
-    } catch (signInErr) {
-      const code = signInErr && signInErr.code ? signInErr.code : "";
-      if (code === "auth/user-not-found" || code === "auth/invalid-credential") {
-        cred = await auth.createUserWithEmailAndPassword(demo.email, demo.password);
-      } else {
-        throw signInErr;
-      }
-    }
-
-    let profile = await RuangBKStorage.getUser(cred.user.uid);
-    if (!profile) {
-      profile = await RuangBKStorage.saveUser(
-        cred.user.uid,
-        Object.assign({ createdAt: Date.now() }, demo.profile)
-      );
-    }
-
-    const session = buildSessionFromProfile(cred.user.uid, cred.user.email, profile);
-    RuangBKStorage.setSession(session);
-    showToast(`Masuk sebagai ${session.nama}`);
-    navigateTo(session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard");
-  } catch (error) {
-    showToast(formatFirebaseAuthError(error));
-  }
-}
-
 window.buildSessionFromProfile = buildSessionFromProfile;
+window.RuangBKAuth = window.RuangBKAuth || {};
+window.RuangBKAuth.validateStudentRegistration = validateStudentRegistration;
 window.renderLoginScreen = renderLoginScreen;
 window.renderRegisterScreen = renderRegisterScreen;
-window.handleQuickLogin = handleQuickLogin;

@@ -11,6 +11,7 @@
     SCHEDULES: "ruangbk_schedules",
     CONSULTATIONS: "ruangbk_consultations",
     STORIES: "ruangbk_stories",
+    STORY_OWNERS: "ruangbk_story_owners",
     COMMENTS: "ruangbk_comments",
     EMPATHY: "ruangbk_empathy",
     REPORTS: "ruangbk_reports"
@@ -222,7 +223,12 @@
     }
   };
 
-  let listenersAttached = false;
+  const SEED_DATA_ENABLED = global.RUANGBK_ENABLE_SEED_DATA === true;
+  let activeSyncUid = "";
+  let activeSyncRole = "";
+  let syncGeneration = 0;
+  let firebaseUnsubscribers = [];
+  let storyUnsubscribers = {};
   let syncCallback = null;
   let seedAttempted = false;
 
@@ -230,6 +236,29 @@
     return global.RuangBKFirebase && global.RuangBKFirebase.db
       ? global.RuangBKFirebase.db
       : null;
+  }
+
+  function requireAdminContext() {
+    const db = getDb();
+    const session = global.RuangBKStorage && global.RuangBKStorage.getSession();
+    const auth = global.RuangBKFirebase && global.RuangBKFirebase.auth;
+    if (!db || !session || session.role !== "admin" || !auth || !auth.currentUser || auth.currentUser.uid !== session.uid) {
+      throw new Error("Fitur ini hanya tersedia untuk Admin Sekolah yang sedang masuk.");
+    }
+    return { db: db, session: session, auth: auth };
+  }
+
+  function generateTemporaryPassword() {
+    const cryptoApi = global.crypto;
+    if (!cryptoApi || typeof cryptoApi.getRandomValues !== "function" || typeof global.Uint8Array !== "function") {
+      throw new Error("Browser ini tidak menyediakan generator kata sandi yang aman.");
+    }
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+    const bytes = new global.Uint8Array(24);
+    cryptoApi.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (byte) {
+      return alphabet.charAt(byte % alphabet.length);
+    }).join("");
   }
 
   function readCache(key, fallback) {
@@ -278,19 +307,146 @@
     }
   }
 
+  function clearDataCache() {
+    Object.keys(STORAGE_KEYS).forEach(function (key) {
+      if (key !== "SESSION") {
+        localStorage.removeItem(STORAGE_KEYS[key]);
+      }
+    });
+  }
+
+  function detachFirebaseListeners() {
+    syncGeneration += 1;
+    firebaseUnsubscribers.forEach(function (unsubscribe) {
+      unsubscribe();
+    });
+    firebaseUnsubscribers = [];
+    storyUnsubscribers = {};
+    activeSyncUid = "";
+    activeSyncRole = "";
+  }
+
+  function listenToQuery(query, callback, label, generation) {
+    const rawUnsubscribe = query.onSnapshot(
+      function (snapshot) {
+        if (generation === syncGeneration) callback(snapshot);
+      },
+      function (error) {
+        if (generation === syncGeneration) {
+          console.warn("[RuangBKStorage] Gagal sync " + label + ":", error && error.message);
+        }
+      }
+    );
+    let active = true;
+    const unsubscribe = function () {
+      if (!active) return;
+      active = false;
+      rawUnsubscribe();
+    };
+    firebaseUnsubscribers.push(unsubscribe);
+    return unsubscribe;
+  }
+
+  function updateStoryListeners(db, stories, generation) {
+    const storyIds = Object.keys(stories || {});
+    const activeStoryIds = {};
+    storyIds.forEach(function (storyId) {
+      activeStoryIds[storyId] = true;
+    });
+
+    Object.keys(storyUnsubscribers).forEach(function (storyId) {
+      if (activeStoryIds[storyId]) return;
+      storyUnsubscribers[storyId].comments();
+      storyUnsubscribers[storyId].empathy();
+      storyUnsubscribers[storyId].myEmpathy();
+      delete storyUnsubscribers[storyId];
+
+      const comments = readCache(STORAGE_KEYS.COMMENTS, {});
+      const empathy = readCache(STORAGE_KEYS.EMPATHY, {});
+      delete comments[storyId];
+      delete empathy[storyId];
+      writeCache(STORAGE_KEYS.COMMENTS, comments);
+      writeCache(STORAGE_KEYS.EMPATHY, empathy);
+    });
+
+    storyIds.forEach(function (storyId) {
+      if (storyUnsubscribers[storyId]) return;
+      const storyRef = db.collection("stories").doc(storyId);
+      const commentsQuery = activeSyncRole === "guru_bk"
+        ? storyRef.collection("comments")
+        : storyRef.collection("comments").where("privacySafe", "==", true);
+      const commentsUnsubscribe = listenToQuery(
+        commentsQuery,
+        function (snapshot) {
+          const allComments = readCache(STORAGE_KEYS.COMMENTS, {});
+          allComments[storyId] = snapshotToMap(snapshot);
+          writeCache(STORAGE_KEYS.COMMENTS, allComments);
+          notifySync();
+        },
+        "komentar cerita " + storyId,
+        generation
+      );
+      const empathyQuery = activeSyncRole === "guru_bk"
+        ? storyRef.collection("empathy")
+        : storyRef.collection("empathy").where("anonymous", "==", true);
+      const empathyUnsubscribe = listenToQuery(
+        empathyQuery,
+        function (snapshot) {
+          const allEmpathy = readCache(STORAGE_KEYS.EMPATHY, {});
+          const empathy = allEmpathy[storyId] || { count: 0, likedByMe: false };
+          let count = 0;
+          snapshot.forEach(function (doc) {
+            const data = doc.data() || {};
+            if (data.active !== false) count += 1;
+          });
+          empathy.count = count;
+          allEmpathy[storyId] = empathy;
+          writeCache(STORAGE_KEYS.EMPATHY, allEmpathy);
+          notifySync();
+        },
+        "empati cerita " + storyId,
+        generation
+      );
+      let myEmpathyUnsubscribe = function () {};
+      if (activeSyncRole !== "guru_bk" && activeSyncUid) {
+        myEmpathyUnsubscribe = listenToQuery(
+          db.collection("users").doc(activeSyncUid).collection("storyEmpathy").doc(storyId),
+          function (snapshot) {
+            const allEmpathy = readCache(STORAGE_KEYS.EMPATHY, {});
+            const empathy = allEmpathy[storyId] || { count: 0, likedByMe: false };
+            empathy.likedByMe = Boolean(snapshot.exists);
+            allEmpathy[storyId] = empathy;
+            writeCache(STORAGE_KEYS.EMPATHY, allEmpathy);
+            notifySync();
+          },
+          "empati pribadi cerita " + storyId,
+          generation
+        );
+      }
+      storyUnsubscribers[storyId] = {
+        comments: commentsUnsubscribe,
+        empathy: empathyUnsubscribe,
+        myEmpathy: myEmpathyUnsubscribe
+      };
+    });
+  }
+
   const RuangBKStorage = {
     init: function () {
       if (!localStorage.getItem(STORAGE_KEYS.MATERIALS)) {
-        writeCache(STORAGE_KEYS.MATERIALS, SEED_MATERIALS);
+        writeCache(STORAGE_KEYS.MATERIALS, SEED_DATA_ENABLED ? SEED_MATERIALS : {});
       }
       if (!localStorage.getItem(STORAGE_KEYS.SCHEDULES)) {
-        writeCache(STORAGE_KEYS.SCHEDULES, SEED_SCHEDULES);
+        writeCache(STORAGE_KEYS.SCHEDULES, SEED_DATA_ENABLED ? SEED_SCHEDULES : {});
       }
       if (!localStorage.getItem(STORAGE_KEYS.CONSULTATIONS)) {
         writeCache(STORAGE_KEYS.CONSULTATIONS, {});
       }
       if (!localStorage.getItem(STORAGE_KEYS.STORIES)) {
-        writeCache(STORAGE_KEYS.STORIES, SEED_STORIES);
+        writeCache(STORAGE_KEYS.STORIES, SEED_DATA_ENABLED ? SEED_STORIES : {});
+      }
+      if (!localStorage.getItem(STORAGE_KEYS.STORY_OWNERS)) {
+        writeCache(STORAGE_KEYS.STORY_OWNERS, {});
       }
       if (!localStorage.getItem(STORAGE_KEYS.COMMENTS)) {
         writeCache(STORAGE_KEYS.COMMENTS, {});
@@ -315,92 +471,89 @@
     },
 
     clearSession: function () {
+      detachFirebaseListeners();
       localStorage.removeItem(STORAGE_KEYS.SESSION);
+      clearDataCache();
     },
 
     // ==========================================
     // SINKRONISASI REAL-TIME & SEED DATA (FIRESTORE)
     // ==========================================
-    syncFromFirebase: function (onUpdate) {
+    syncFromFirebase: function (onUpdate, session) {
       if (typeof onUpdate === "function") {
         syncCallback = onUpdate;
       }
       const db = getDb();
-      if (!db || listenersAttached) return;
-      listenersAttached = true;
-
-      const collectionMap = [
-        { path: "materials", key: STORAGE_KEYS.MATERIALS },
-        { path: "schedules", key: STORAGE_KEYS.SCHEDULES },
-        { path: "consultations", key: STORAGE_KEYS.CONSULTATIONS },
-        { path: "stories", key: STORAGE_KEYS.STORIES },
-        { path: "reports", key: STORAGE_KEYS.REPORTS }
-      ];
-
-      collectionMap.forEach(function (entry) {
-        db.collection(entry.path).onSnapshot(
-          function (querySnapshot) {
-            writeCache(entry.key, snapshotToMap(querySnapshot));
-            notifySync();
-          },
-          function (error) {
-            console.warn("[RuangBKStorage] Gagal sync collection " + entry.path + ":", error && error.message);
-          }
-        );
-      });
-
-      // Subcollection listeners untuk stories/{storyId}/comments & stories/{storyId}/empathy
-      if (typeof db.collectionGroup === "function") {
-        db.collectionGroup("comments").onSnapshot(
-          function (querySnapshot) {
-            const grouped = {};
-            querySnapshot.forEach(function (doc) {
-              const parentStory = doc.ref && doc.ref.parent && doc.ref.parent.parent;
-              if (!parentStory) return;
-              const sId = parentStory.id;
-              grouped[sId] = grouped[sId] || {};
-              grouped[sId][doc.id] = doc.data() || {};
-            });
-            writeCache(STORAGE_KEYS.COMMENTS, grouped);
-            notifySync();
-          },
-          function (error) {
-            console.warn("[RuangBKStorage] Gagal sync subcollection comments:", error && error.message);
-          }
-        );
-
-        db.collectionGroup("empathy").onSnapshot(
-          function (querySnapshot) {
-            const grouped = {};
-            querySnapshot.forEach(function (doc) {
-              const parentStory = doc.ref && doc.ref.parent && doc.ref.parent.parent;
-              if (!parentStory) return;
-              const sId = parentStory.id;
-              const data = doc.data() || {};
-              if (data.active !== false) {
-                grouped[sId] = grouped[sId] || {};
-                grouped[sId][doc.id] = true;
-              }
-            });
-            writeCache(STORAGE_KEYS.EMPATHY, grouped);
-            notifySync();
-          },
-          function (error) {
-            console.warn("[RuangBKStorage] Gagal sync subcollection empathy:", error && error.message);
-          }
-        );
+      if (!db || !session || !session.uid) {
+        throw new Error("Sesi Firebase diperlukan untuk memulai sinkronisasi.");
       }
+
+      if (session.role === "admin") {
+        detachFirebaseListeners();
+        clearDataCache();
+        return;
+      }
+
+      const role = session.role === "guru_bk" || session.role === "counselor" ? "guru_bk" : "siswa";
+      if (activeSyncUid === session.uid && activeSyncRole === role) return;
+
+      detachFirebaseListeners();
+      clearDataCache();
+      activeSyncUid = session.uid;
+      activeSyncRole = role;
+      const generation = syncGeneration;
+
+      function listenToCollection(query, cacheKey, label) {
+        listenToQuery(query, function (snapshot) {
+          writeCache(cacheKey, snapshotToMap(snapshot));
+          notifySync();
+        }, label, generation);
+      }
+
+      listenToCollection(db.collection("materials"), STORAGE_KEYS.MATERIALS, "materi");
+      listenToCollection(db.collection("schedules"), STORAGE_KEYS.SCHEDULES, "jadwal");
+
+      const consultationsQuery = role === "guru_bk"
+        ? db.collection("consultations")
+        : db.collection("consultations").where("studentUid", "==", session.uid);
+      listenToCollection(consultationsQuery, STORAGE_KEYS.CONSULTATIONS, "konsultasi");
+
+      if (role === "guru_bk") {
+        listenToCollection(db.collection("reports"), STORAGE_KEYS.REPORTS, "laporan");
+      } else {
+        writeCache(STORAGE_KEYS.REPORTS, {});
+      }
+
+      const storiesQuery = role === "guru_bk"
+        ? db.collection("stories")
+        : db.collection("stories")
+          .where("status", "==", "tampil")
+          .where("privacySafe", "==", true);
+      const storyOwnersQuery = role === "guru_bk"
+        ? db.collection("storyOwners")
+        : db.collection("storyOwners").where("authorUid", "==", session.uid);
+      listenToCollection(storyOwnersQuery, STORAGE_KEYS.STORY_OWNERS, "kepemilikan cerita");
+
+      listenToQuery(storiesQuery, function (snapshot) {
+        const stories = snapshotToMap(snapshot);
+        writeCache(STORAGE_KEYS.STORIES, stories);
+        updateStoryListeners(db, stories, generation);
+        notifySync();
+      }, "cerita", generation);
+
+      writeCache(STORAGE_KEYS.COMMENTS, {});
+      writeCache(STORAGE_KEYS.EMPATHY, {});
     },
 
-    seedInitialDataIfEmpty: async function () {
+    seedInitialDataIfEmpty: async function (session) {
+      if (!SEED_DATA_ENABLED || !session || session.role !== "guru_bk") return;
       const db = getDb();
       if (!db || seedAttempted) return;
       seedAttempted = true;
 
       const seeds = [
         { path: "materials", data: SEED_MATERIALS, key: STORAGE_KEYS.MATERIALS },
-        { path: "schedules", data: SEED_SCHEDULES, key: STORAGE_KEYS.SCHEDULES },
-        { path: "stories", data: SEED_STORIES, key: STORAGE_KEYS.STORIES }
+        { path: "schedules", data: SEED_SCHEDULES, key: STORAGE_KEYS.SCHEDULES }
       ];
 
       await Promise.all(
@@ -436,30 +589,22 @@
     saveUser: async function (uid, profile) {
       const db = getDb();
       if (!db || !uid) throw new Error("Firebase Firestore atau UID tidak tersedia.");
-      const role = profile.role === "guru_bk" ? "guru_bk" : "siswa";
+      if (profile && profile.role && profile.role !== "siswa") {
+        throw new Error("Peran Guru BK hanya dapat ditetapkan oleh admin.");
+      }
       const jenjang = profile.jenjang || "SMA";
 
-      const payload = role === "guru_bk"
-        ? {
-            nama: profile.nama || "",
-            role: "guru_bk",
-            jenjang: jenjang,
-            asalSekolah: profile.asalSekolah || "",
-            ruangDefault: profile.ruangDefault || "Ruang BK 1",
-            sekolahKelas: profile.sekolahKelas || (profile.asalSekolah ? "Guru BK • " + profile.asalSekolah : "Guru BK"),
-            createdAt: profile.createdAt || Date.now()
-          }
-        : {
-            nama: profile.nama || "",
-            role: "siswa",
-            nisn: profile.nisn || "",
-            jenjang: jenjang,
-            asalSekolah: profile.asalSekolah || "",
-            kelas: profile.kelas || "",
-            ...(jenjang !== "SMP" ? { jurusan: profile.jurusan || "" } : {}),
-            sekolahKelas: profile.sekolahKelas || "",
-            createdAt: profile.createdAt || Date.now()
-          };
+      const payload = {
+        nama: profile.nama || "",
+        role: "siswa",
+        nisn: profile.nisn || "",
+        jenjang: jenjang,
+        asalSekolah: profile.asalSekolah || "",
+        kelas: profile.kelas || "",
+        ...(jenjang !== "SMP" ? { jurusan: profile.jurusan || "" } : {}),
+        sekolahKelas: profile.sekolahKelas || "",
+        createdAt: profile.createdAt || Date.now()
+      };
 
       await db.collection("users").doc(uid).set(payload);
       return payload;
@@ -468,29 +613,32 @@
     updateUser: async function (uid, patch) {
       const db = getDb();
       if (!db || !uid) throw new Error("Firebase Firestore atau UID tidak tersedia.");
+      if (patch && Object.prototype.hasOwnProperty.call(patch, "role")) {
+        throw new Error("Peran pengguna tidak dapat diubah dari aplikasi.");
+      }
       await db.collection("users").doc(uid).set(patch, { merge: true });
     },
 
     updateUserProfile: async function (uid, payload) {
       const db = getDb();
       const session = this.getSession() || {};
-      let rawRole = payload.role || session.role;
-      if (!rawRole && db && uid) {
-        const existing = await this.getUser(uid);
-        if (existing && existing.role) rawRole = existing.role;
+      if (!db || !uid || session.uid !== uid) {
+        throw new Error("Sesi pengguna tidak valid untuk memperbarui profil.");
       }
-      const role = rawRole === "guru_bk" || rawRole === "counselor" ? "guru_bk" : "siswa";
+      const existing = await this.getUser(uid);
+      if (!existing || (existing.role !== "siswa" && existing.role !== "guru_bk")) {
+        throw new Error("Profil pengguna tidak ditemukan atau perannya tidak valid.");
+      }
+      const role = existing.role;
       const jenjang = session.jenjang || "SMA";
 
       const cleanPayload = role === "guru_bk"
         ? {
-            role: "guru_bk",
             nama: String(payload.nama || "").trim(),
             asalSekolah: String(payload.asalSekolah || "").trim(),
             ruangDefault: String(payload.ruangDefault || "").trim()
           }
         : {
-            role: "siswa",
             nama: String(payload.nama || "").trim(),
             asalSekolah: String(payload.asalSekolah || "").trim(),
             kelas: String(payload.kelas || "").trim(),
@@ -504,21 +652,7 @@
       cleanPayload.sekolahKelas = sekolahKelas;
 
       if (db && uid) {
-        const firestoreWrite = Object.assign({}, cleanPayload);
-        const FieldValue = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
-        if (FieldValue && typeof FieldValue.delete === "function") {
-          if (role === "guru_bk") {
-            firestoreWrite.nisn = FieldValue.delete();
-            firestoreWrite.kelas = FieldValue.delete();
-            firestoreWrite.jurusan = FieldValue.delete();
-          } else {
-            firestoreWrite.ruangDefault = FieldValue.delete();
-            if (jenjang === "SMP") {
-              firestoreWrite.jurusan = FieldValue.delete();
-            }
-          }
-        }
-        await db.collection("users").doc(uid).set(firestoreWrite, { merge: true });
+        await db.collection("users").doc(uid).set(cleanPayload, { merge: true });
       }
 
       const updatedSession = Object.assign({}, session, cleanPayload, {
@@ -529,11 +663,145 @@
       return updatedSession;
     },
 
+    getCounselorAccounts: async function () {
+      const context = requireAdminContext();
+      const snapshot = await context.db.collection("users").where("role", "==", "guru_bk").get();
+      return mapObjectToArray(snapshotToMap(snapshot), "id").sort(function (a, b) {
+        return String(a.nama || "").localeCompare(String(b.nama || ""), "id");
+      });
+    },
+
+    createCounselorAccount: async function (details) {
+      const context = requireAdminContext();
+      const name = String((details && details.nama) || "").trim();
+      const email = String((details && details.email) || "").trim().toLowerCase();
+      const nip = String((details && details.nip) || "").trim();
+      const school = String((details && details.asalSekolah) || "").trim();
+      if (!name || !school || (nip && !/^\d{1,18}$/.test(nip)) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error("Nama, email valid, dan asal sekolah wajib diisi. NIP boleh kosong atau maksimal 18 digit.");
+      }
+
+      const firebaseApi = global.firebase;
+      if (!firebaseApi || !Array.isArray(firebaseApi.apps) || typeof firebaseApi.initializeApp !== "function") {
+        throw new Error("Firebase Authentication belum siap untuk membuat akun Guru BK.");
+      }
+
+      let secondaryApp = firebaseApi.apps.find(function (app) {
+        return app.name === "SecondaryAdminHelper";
+      });
+      if (!secondaryApp) {
+        secondaryApp = firebaseApi.initializeApp(firebaseApi.app().options, "SecondaryAdminHelper");
+      }
+
+      const secondaryAuth = secondaryApp.auth();
+      const temporaryPassword = generateTemporaryPassword();
+      let credential = null;
+      let profileSaved = false;
+      let operationError = null;
+      let cleanupWarning = "";
+
+      try {
+        if (secondaryAuth.currentUser) {
+          await secondaryAuth.signOut();
+        }
+        await secondaryAuth.setPersistence(firebaseApi.auth.Auth.Persistence.NONE);
+        credential = await secondaryAuth.createUserWithEmailAndPassword(email, temporaryPassword);
+        const profile = {
+          nama: name,
+          email: email,
+          role: "guru_bk",
+          nip: nip,
+          asalSekolah: school,
+          sekolahKelas: "Guru BK • " + school,
+          ruangDefault: "Ruang BK 1",
+          status: "aktif",
+          createdAt: Date.now()
+        };
+        await context.db.collection("users").doc(credential.user.uid).set(profile);
+        profileSaved = true;
+      } catch (error) {
+        operationError = error;
+        if (credential && !profileSaved) {
+          try {
+            await credential.user.delete();
+          } catch (rollbackError) {
+            operationError = new Error(
+              "Profil Guru BK gagal disimpan dan akun Auth tidak berhasil dibatalkan. Hapus akun yatim dari Firebase Console. "
+              + ((rollbackError && rollbackError.message) || "")
+            );
+          }
+        }
+      }
+
+      try {
+        if (secondaryAuth.currentUser) {
+          await secondaryAuth.signOut();
+        }
+      } catch (cleanupError) {
+        if (operationError) {
+          console.error("[Admin] Gagal membersihkan sesi helper:", cleanupError && cleanupError.message);
+        } else {
+          cleanupWarning = "Akun berhasil dibuat, tetapi sesi helper belum dapat ditutup. Tutup dan buka kembali aplikasi.";
+        }
+      }
+
+      if (operationError) throw operationError;
+      return {
+        uid: credential.user.uid,
+        nama: name,
+        email: email,
+        nip: nip,
+        asalSekolah: school,
+        temporaryPassword: temporaryPassword,
+        cleanupWarning: cleanupWarning
+      };
+    },
+
+    updateCounselorAccount: async function (uid, details) {
+      const context = requireAdminContext();
+      const name = String((details && details.nama) || "").trim();
+      const nip = String((details && details.nip) || "").trim();
+      const school = String((details && details.asalSekolah) || "").trim();
+      if (!uid || !name || !school || (nip && !/^\d{1,18}$/.test(nip))) {
+        throw new Error("Nama dan asal sekolah wajib diisi. NIP boleh kosong atau maksimal 18 digit.");
+      }
+
+      await context.db.collection("users").doc(uid).update({
+        nama: name,
+        nip: nip,
+        asalSekolah: school,
+        sekolahKelas: "Guru BK • " + school
+      });
+    },
+
+    setCounselorAccountStatus: async function (uid, status) {
+      const context = requireAdminContext();
+      if (!uid || (status !== "aktif" && status !== "nonaktif")) {
+        throw new Error("Status akun Guru BK tidak valid.");
+      }
+      await context.db.collection("users").doc(uid).update({ status: status });
+    },
+
+    sendCounselorPasswordReset: async function (uid) {
+      const context = requireAdminContext();
+      if (!uid) throw new Error("Akun Guru BK tidak valid untuk reset password.");
+      const accountSnapshot = await context.db.collection("users").doc(uid).get();
+      const account = accountSnapshot.exists ? accountSnapshot.data() || {} : null;
+      if (!account || account.role !== "guru_bk") {
+        throw new Error("Akun Guru BK tidak ditemukan.");
+      }
+      const normalizedEmail = String(account.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        throw new Error("Email akun Guru BK tidak valid.");
+      }
+      await context.auth.sendPasswordResetEmail(normalizedEmail);
+    },
+
     // ==========================================
     // MATERIALS (materials/{materialId})
     // ==========================================
     getMaterials: function () {
-      return mapObjectToArray(readCache(STORAGE_KEYS.MATERIALS, SEED_MATERIALS), "id");
+      return mapObjectToArray(readCache(STORAGE_KEYS.MATERIALS, SEED_DATA_ENABLED ? SEED_MATERIALS : {}), "id");
     },
 
     getArticles: function () {
@@ -595,7 +863,7 @@
     // SCHEDULES (schedules/{scheduleId})
     // ==========================================
     getSchedules: function () {
-      return mapObjectToArray(readCache(STORAGE_KEYS.SCHEDULES, SEED_SCHEDULES), "id");
+      return mapObjectToArray(readCache(STORAGE_KEYS.SCHEDULES, SEED_DATA_ENABLED ? SEED_SCHEDULES : {}), "id");
     },
 
     fetchSchedules: async function () {
@@ -660,7 +928,12 @@
     fetchConsultations: async function () {
       const db = getDb();
       if (!db) return this.getConsultations();
-      const snap = await db.collection("consultations").get();
+      const session = this.getSession() || {};
+      if (!session.uid) throw new Error("Sesi pengguna diperlukan untuk memuat konsultasi.");
+      const query = session.role === "guru_bk" || session.role === "counselor"
+        ? db.collection("consultations")
+        : db.collection("consultations").where("studentUid", "==", session.uid);
+      const snap = await query.get();
       const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.CONSULTATIONS, val);
       return mapObjectToArray(val, "id");
@@ -678,6 +951,7 @@
         tempat: data.tempat || "",
         status: data.status || "menunggu",
         alasanPenolakan: data.alasanPenolakan || "",
+        catatan: data.catatan || "",
         createdAt: data.createdAt || Date.now()
       };
       const cache = readCache(STORAGE_KEYS.CONSULTATIONS, {});
@@ -723,7 +997,7 @@
     // STORIES (stories/{storyId})
     // ==========================================
     getStories: function () {
-      return mapObjectToArray(readCache(STORAGE_KEYS.STORIES, SEED_STORIES), "id");
+      return mapObjectToArray(readCache(STORAGE_KEYS.STORIES, SEED_DATA_ENABLED ? SEED_STORIES : {}), "id");
     },
 
     getPosts: function () {
@@ -733,7 +1007,14 @@
     fetchStories: async function () {
       const db = getDb();
       if (!db) return this.getStories();
-      const snap = await db.collection("stories").get();
+      const session = this.getSession() || {};
+      if (!session.uid) throw new Error("Sesi pengguna diperlukan untuk memuat cerita.");
+      const query = session.role === "guru_bk" || session.role === "counselor"
+        ? db.collection("stories")
+        : db.collection("stories")
+          .where("status", "==", "tampil")
+          .where("privacySafe", "==", true);
+      const snap = await query.get();
       const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.STORIES, val);
       return mapObjectToArray(val, "id");
@@ -741,23 +1022,45 @@
 
     createStory: async function (data) {
       const db = getDb();
+      const session = this.getSession() || {};
+      const ownerUid = data.authorUid || session.uid || "";
       const payload = {
         alias: data.alias || "Anonim #" + Math.floor(100 + Math.random() * 900),
         isi: data.isi || "",
         kategori: data.kategori || "",
-        authorUid: data.authorUid || "",
         status: data.status || "tampil",
+        privacySafe: true,
         createdAt: data.createdAt || Date.now()
       };
       const cache = readCache(STORAGE_KEYS.STORIES, {});
-      let id = "story-" + Date.now();
+      let id;
       if (db) {
-        const ref = await db.collection("stories").add(payload);
+        if (!ownerUid) throw new Error("UID pengguna diperlukan untuk membuat cerita.");
+        const ref = db.collection("stories").doc();
+        const batch = db.batch();
+        batch.set(ref, payload);
+        batch.set(db.collection("storyOwners").doc(ref.id), {
+          authorUid: ownerUid,
+          storyId: ref.id,
+          createdAt: payload.createdAt
+        });
+        await batch.commit();
         id = ref.id;
+      } else {
+        id = "story-" + Date.now();
       }
       cache[id] = payload;
       writeCache(STORAGE_KEYS.STORIES, cache);
+      const owners = readCache(STORAGE_KEYS.STORY_OWNERS, {});
+      owners[id] = { authorUid: ownerUid, storyId: id };
+      writeCache(STORAGE_KEYS.STORY_OWNERS, owners);
       return Object.assign({ id: id }, payload);
+    },
+
+    isStoryOwner: function (storyId) {
+      const session = this.getSession() || {};
+      const owners = readCache(STORAGE_KEYS.STORY_OWNERS, {});
+      return Boolean(session.uid && owners[storyId] && owners[storyId].authorUid === session.uid);
     },
 
     updateStoryStatus: async function (storyId, status) {
@@ -785,17 +1088,29 @@
       const empathyCache = readCache(STORAGE_KEYS.EMPATHY, {});
       delete empathyCache[storyId];
       writeCache(STORAGE_KEYS.EMPATHY, empathyCache);
+      const ownerCache = readCache(STORAGE_KEYS.STORY_OWNERS, {});
+      delete ownerCache[storyId];
+      writeCache(STORAGE_KEYS.STORY_OWNERS, ownerCache);
 
       if (db) {
         const storyRef = db.collection("stories").doc(storyId);
+        const ownerRef = db.collection("storyOwners").doc(storyId);
+        const session = this.getSession() || {};
+        const commentsQuery = session.role === "guru_bk" || session.role === "counselor"
+          ? storyRef.collection("comments")
+          : storyRef.collection("comments").where("privacySafe", "==", true);
+        const empathyQuery = session.role === "guru_bk" || session.role === "counselor"
+          ? storyRef.collection("empathy")
+          : storyRef.collection("empathy").where("anonymous", "==", true);
         const [commentsSnap, empathySnap] = await Promise.all([
-          storyRef.collection("comments").get(),
-          storyRef.collection("empathy").get()
+          commentsQuery.get(),
+          empathyQuery.get()
         ]);
 
         const batch = db.batch();
         commentsSnap.forEach(function (doc) { batch.delete(doc.ref); });
         empathySnap.forEach(function (doc) { batch.delete(doc.ref); });
+        batch.delete(ownerRef);
         batch.delete(storyRef);
         await batch.commit();
       }
@@ -812,7 +1127,11 @@
     fetchComments: async function (storyId) {
       const db = getDb();
       if (!db) return this.getComments(storyId);
-      const snap = await db.collection("stories").doc(storyId).collection("comments").get();
+      const session = this.getSession() || {};
+      const commentsQuery = session.role === "guru_bk" || session.role === "counselor"
+        ? db.collection("stories").doc(storyId).collection("comments")
+        : db.collection("stories").doc(storyId).collection("comments").where("privacySafe", "==", true);
+      const snap = await commentsQuery.get();
       const val = snapshotToMap(snap);
       const all = readCache(STORAGE_KEYS.COMMENTS, {});
       all[storyId] = val;
@@ -825,7 +1144,7 @@
       const payload = {
         alias: data.alias || "Anonim #" + Math.floor(100 + Math.random() * 900),
         isi: data.isi || "",
-        authorUid: data.authorUid || "",
+        privacySafe: true,
         createdAt: data.createdAt || Date.now()
       };
       const all = readCache(STORAGE_KEYS.COMMENTS, {});
@@ -853,7 +1172,7 @@
     },
 
     findStoryById: function (storyId) {
-      const stories = readCache(STORAGE_KEYS.STORIES, SEED_STORIES);
+      const stories = readCache(STORAGE_KEYS.STORIES, SEED_DATA_ENABLED ? SEED_STORIES : {});
       if (stories && stories[storyId]) {
         return Object.assign({ id: storyId }, stories[storyId]);
       }
@@ -876,38 +1195,67 @@
     },
 
     // ==========================================
-    // EMPATHY (stories/{storyId}/empathy/{uid})
+    // EMPATHY (public anonymous counts with a private per-user reaction marker)
     // ==========================================
     getEmpathyMap: function (storyId) {
       const all = readCache(STORAGE_KEYS.EMPATHY, {});
-      return all[storyId] || {};
+      return all[storyId] || { count: 0, likedByMe: false };
+    },
+
+    getEmpathyCount: function (storyId) {
+      return Number(this.getEmpathyMap(storyId).count) || 0;
+    },
+
+    hasEmpathy: function (storyId) {
+      return Boolean(this.getEmpathyMap(storyId).likedByMe);
     },
 
     toggleEmpathy: async function (storyId, uid) {
       if (!uid) throw new Error("UID diperlukan untuk tanggapan empati.");
       const db = getDb();
       const all = readCache(STORAGE_KEYS.EMPATHY, {});
-      all[storyId] = all[storyId] || {};
-      const currentlyLiked = Boolean(all[storyId][uid]);
+      const empathy = all[storyId] || { count: 0, likedByMe: false };
+      empathy.count = Number(empathy.count) || 0;
+      const storyRef = db && db.collection("stories").doc(storyId);
+      const privateRef = db && db.collection("users").doc(uid).collection("storyEmpathy").doc(storyId);
 
-      if (currentlyLiked) {
-        delete all[storyId][uid];
-        writeCache(STORAGE_KEYS.EMPATHY, all);
-        if (db) {
-          await db.collection("stories").doc(storyId).collection("empathy").doc(uid).delete();
-        }
-        return false;
-      }
-
-      all[storyId][uid] = true;
-      writeCache(STORAGE_KEYS.EMPATHY, all);
       if (db) {
-        await db.collection("stories").doc(storyId).collection("empathy").doc(uid).set({
-          active: true,
-          createdAt: Date.now()
-        });
+        const privateSnapshot = await privateRef.get();
+        const batch = db.batch();
+        if (privateSnapshot.exists) {
+          const reactionId = (privateSnapshot.data() || {}).reactionId;
+          if (reactionId) batch.delete(storyRef.collection("empathy").doc(reactionId));
+          batch.delete(privateRef);
+          await batch.commit();
+          empathy.count = Math.max(0, empathy.count - 1);
+          empathy.likedByMe = false;
+        } else {
+          const reactionRef = storyRef.collection("empathy").doc();
+          const createdAt = Date.now();
+          batch.set(reactionRef, {
+            active: true,
+            anonymous: true,
+            createdAt: createdAt
+          });
+          batch.set(privateRef, {
+            reactionId: reactionRef.id,
+            createdAt: createdAt
+          });
+          await batch.commit();
+          empathy.count += 1;
+          empathy.likedByMe = true;
+        }
+      } else if (empathy.likedByMe) {
+        empathy.count = Math.max(0, empathy.count - 1);
+        empathy.likedByMe = false;
+      } else {
+        empathy.count += 1;
+        empathy.likedByMe = true;
       }
-      return true;
+
+      all[storyId] = empathy;
+      writeCache(STORAGE_KEYS.EMPATHY, all);
+      return empathy.likedByMe;
     },
 
     // ==========================================
@@ -920,6 +1268,11 @@
     fetchReports: async function () {
       const db = getDb();
       if (!db) return this.getReports();
+      const session = this.getSession() || {};
+      if (session.role !== "guru_bk" && session.role !== "counselor") {
+        writeCache(STORAGE_KEYS.REPORTS, {});
+        return [];
+      }
       const snap = await db.collection("reports").get();
       const val = snapshotToMap(snap);
       writeCache(STORAGE_KEYS.REPORTS, val);

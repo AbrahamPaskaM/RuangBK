@@ -13,6 +13,7 @@
     <allow-intent href="https://*/*" />
     <platform name="android">
         <icon src="www/assets/images/logo.png" />
+        <preference name="Orientation" value="portrait" />
         <preference name="AndroidWindowSplashScreenAnimatedIcon" value="www/assets/images/logo.png" />
         <preference name="AndroidWindowSplashScreenBackground" value="#2563EB" />
     </platform>

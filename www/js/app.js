@@ -4,6 +4,7 @@
   let currentScreen = "login";
   let toastTimer;
   let initialized = false;
+  let authStateGeneration = 0;
 
   const navIcons = {
     home: '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
@@ -25,11 +26,43 @@
   }
 
   function navigateTo(screenId) {
+    const session = global.RuangBKStorage.getSession();
+    const counselorScreens = [
+      "counselor-dashboard",
+      "counselor-schedule",
+      "counselor-materials",
+      "counselor-moderation"
+    ];
+    const studentScreens = [
+      "student-dashboard",
+      "student-booking",
+      "student-history",
+      "student-safespace",
+      "student-edukasi"
+    ];
+    const isCounselor = session && (session.role === "guru_bk" || session.role === "counselor");
+    const isAdmin = session && session.role === "admin";
+
+    if (screenId === "admin-dashboard" && !isAdmin) {
+      screenId = isCounselor ? "counselor-dashboard" : session && session.uid ? "student-dashboard" : "login";
+    } else if (isAdmin && (counselorScreens.indexOf(screenId) !== -1 || studentScreens.indexOf(screenId) !== -1)) {
+      screenId = "admin-dashboard";
+    } else if (counselorScreens.indexOf(screenId) !== -1 && !isCounselor) {
+      screenId = session && session.uid ? "student-dashboard" : "login";
+    } else if (studentScreens.indexOf(screenId) !== -1 && isCounselor) {
+      screenId = "counselor-dashboard";
+    } else if (screenId === "profile" && (!session || !session.uid)) {
+      screenId = "login";
+    }
+
+    if ((counselorScreens.indexOf(screenId) !== -1 || studentScreens.indexOf(screenId) !== -1) && session) {
+      startSessionSync(session);
+    }
+
     closeModal();
     currentScreen = screenId;
     global.scrollTo(0, 0);
 
-    const session = global.RuangBKStorage.getSession();
     switch (screenId) {
       case "login":
         renderBottomNav(null);
@@ -75,9 +108,18 @@
         global.renderCounselorModeration();
         renderBottomNav("guru_bk", "chat");
         break;
+      case "admin-dashboard":
+        renderBottomNav(null);
+        global.renderAdminDashboard();
+        break;
       case "profile":
-        renderQuickProfileScreen(session);
-        renderBottomNav(session ? session.role : "student", "profile");
+        if (session && session.role === "admin" && typeof global.renderAdminProfile === "function") {
+          renderBottomNav(null);
+          global.renderAdminProfile();
+        } else {
+          renderQuickProfileScreen(session);
+          renderBottomNav(session ? session.role : "student", "profile");
+        }
         break;
       default:
         renderBottomNav(null);
@@ -281,8 +323,8 @@
             <select id="prof-jurusan" class="input-box">
               <option value="">Pilih Jurusan</option>
               ${smaMajors.map(function (m) {
-                return `<option value="${m}" ${jurusan === m ? "selected" : ""}>${m}</option>`;
-              }).join("")}
+          return `<option value="${m}" ${jurusan === m ? "selected" : ""}>${m}</option>`;
+        }).join("")}
             </select>
           </div>
         `
@@ -327,13 +369,13 @@
           </div>
 
           ${isStudentIncomplete
-            ? `<div class="prof-status-banner amber">
+        ? `<div class="prof-status-banner amber">
                 <span>Profil belum lengkap — lengkapi kelas dan jurusan agar Guru BK lebih mudah mengenalimu.</span>
               </div>`
-            : `<div class="prof-status-banner green">
+        : `<div class="prof-status-banner green">
                 <span>&#10003; Profil Lengkap</span>
               </div>`
-          }
+      }
         </section>
 
         <!-- Kartu 2: Form Lengkapi / Edit Profil -->
@@ -346,7 +388,7 @@
             </div>
 
             ${isCounselor
-              ? `
+        ? `
                 <div class="prof-field">
                   <label class="booking-sublabel" for="prof-sekolah">Asal Sekolah</label>
                   <input type="text" id="prof-sekolah" class="input-box" value="${escapeHtml(asalSekolah)}" placeholder="Contoh: SMAN 1 Nusantara" required />
@@ -356,7 +398,7 @@
                   <input type="text" id="prof-ruang" class="input-box" value="${escapeHtml(ruangDefault)}" placeholder="Contoh: Ruang BK 1 (Tatap Muka)" />
                 </div>
               `
-              : `
+        : `
                 <div class="prof-two-col">
                   <div class="prof-field">
                     <label class="booking-sublabel" for="prof-jenjang">Jenjang</label>
@@ -375,7 +417,7 @@
                   ${jurusanFieldHtml}
                 </div>
               `
-            }
+      }
 
             <div class="prof-form-actions">
               <button type="submit" id="btn-save-profile" class="btn-pill btn-blue">Simpan Perubahan</button>
@@ -452,18 +494,18 @@
 
       const payload = isCounselor
         ? {
-            role: "guru_bk",
-            nama: nama,
-            asalSekolah: asalSekolahVal,
-            ruangDefault: (document.getElementById("prof-ruang").value || "").trim()
-          }
+          role: "guru_bk",
+          nama: nama,
+          asalSekolah: asalSekolahVal,
+          ruangDefault: (document.getElementById("prof-ruang").value || "").trim()
+        }
         : {
-            role: "siswa",
-            nama: nama,
-            asalSekolah: asalSekolahVal,
-            kelas: (document.getElementById("prof-kelas").value || "").trim(),
-            jurusan: jenjang === "SMP" ? "" : ((document.getElementById("prof-jurusan") && document.getElementById("prof-jurusan").value) || "").trim()
-          };
+          role: "siswa",
+          nama: nama,
+          asalSekolah: asalSekolahVal,
+          kelas: (document.getElementById("prof-kelas").value || "").trim(),
+          jurusan: jenjang === "SMP" ? "" : ((document.getElementById("prof-jurusan") && document.getElementById("prof-jurusan").value) || "").trim()
+        };
 
       saveBtn.disabled = true;
       saveBtn.textContent = "Menyimpan...";
@@ -525,6 +567,8 @@
       }
     } catch (err) {
       console.warn("[Auth] SignOut error:", err && err.message);
+      showToast("Gagal keluar. Periksa koneksi lalu coba lagi.");
+      return;
     }
     global.RuangBKStorage.clearSession();
     showToast("Anda telah keluar.");
@@ -555,6 +599,22 @@
     }
   }
 
+  function startSessionSync(session) {
+    const auth = global.RuangBKFirebase && global.RuangBKFirebase.auth;
+    if (!session || !session.uid || !auth || !auth.currentUser || auth.currentUser.uid !== session.uid) return;
+    if (session.role === "admin") return;
+
+    try {
+      global.RuangBKStorage.syncFromFirebase(refreshActiveScreenOnSync, session);
+      global.RuangBKStorage.seedInitialDataIfEmpty(session).catch(function (err) {
+        console.warn("[RuangBKStorage] Gagal menjalankan seed data:", err && err.message);
+      });
+    } catch (err) {
+      console.warn("[RuangBKStorage] Gagal memulai sinkronisasi:", err && err.message);
+      showToast("Data belum dapat disinkronkan. Periksa koneksi internet.");
+    }
+  }
+
   function initApp() {
     if (initialized) return;
     initialized = true;
@@ -564,36 +624,77 @@
     const auth = global.RuangBKFirebase && global.RuangBKFirebase.auth;
     if (auth) {
       auth.onAuthStateChanged(async function (firebaseUser) {
+        const generation = ++authStateGeneration;
         if (firebaseUser) {
-          global.RuangBKStorage.syncFromFirebase(refreshActiveScreenOnSync);
-          global.RuangBKStorage.seedInitialDataIfEmpty();
-
-          let session = global.RuangBKStorage.getSession();
-          if (!session || session.uid !== firebaseUser.uid) {
-            try {
-              const profile = await global.RuangBKStorage.getUser(firebaseUser.uid);
-              session = typeof global.buildSessionFromProfile === "function"
-                ? global.buildSessionFromProfile(firebaseUser.uid, firebaseUser.email, profile)
-                : {
-                  uid: firebaseUser.uid,
-                  email: firebaseUser.email || "",
-                  nama: (profile && profile.nama) || firebaseUser.email || "Pengguna",
-                  role: (profile && profile.role) || "siswa",
-                  jenjang: (profile && profile.jenjang) || "SMA",
-                  sekolahKelas: (profile && profile.sekolahKelas) || "Siswa",
-                  detail: (profile && profile.sekolahKelas) || "Siswa"
-                };
-              global.RuangBKStorage.setSession(session);
-            } catch (err) {
-              console.warn("[Auth] Gagal memuat profil user:", err && err.message);
-            }
+          const cachedSession = global.RuangBKStorage.getSession();
+          if (cachedSession && cachedSession.uid !== firebaseUser.uid) {
+            global.RuangBKStorage.clearSession();
+            if (!global.RuangBKLoginPending) navigateTo("login");
           }
 
-          if (currentScreen === "login" || currentScreen === "register") {
-            const target = session && (session.role === "guru_bk" || session.role === "counselor")
-              ? "counselor-dashboard"
-              : "student-dashboard";
+          let profile;
+          try {
+            profile = await global.RuangBKStorage.getUser(firebaseUser.uid);
+            if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== firebaseUser.uid) return;
+            if (!profile || (profile.role !== "siswa" && profile.role !== "guru_bk" && profile.role !== "admin")) {
+              throw new Error("Profil pengguna tidak ditemukan atau perannya tidak valid.");
+            }
+          } catch (err) {
+            if (generation !== authStateGeneration) return;
+            console.warn("[Auth] Gagal memuat profil user:", err && err.message);
+            global.RuangBKStorage.clearSession();
+            if (!global.RuangBKLoginPending) {
+              showToast("Profil akun tidak dapat diverifikasi. Silakan hubungi admin sekolah.");
+              navigateTo("login");
+              try {
+                await auth.signOut();
+              } catch (signOutError) {
+                console.warn("[Auth] Gagal mengakhiri sesi tanpa profil:", signOutError && signOutError.message);
+              }
+            }
+            return;
+          }
+
+          if (profile.role === "guru_bk" && profile.status === "nonaktif") {
+            global.RuangBKStorage.clearSession();
+            if (!global.RuangBKLoginPending) {
+              showToast("Akun Guru BK Anda sedang dinonaktifkan oleh Admin Sekolah.");
+              navigateTo("login");
+              try {
+                await auth.signOut();
+              } catch (signOutError) {
+                console.warn("[Auth] Gagal mengakhiri sesi Guru BK nonaktif:", signOutError && signOutError.message);
+              }
+            }
+            return;
+          }
+
+          if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== firebaseUser.uid) return;
+          const session = typeof global.buildSessionFromProfile === "function"
+            ? global.buildSessionFromProfile(firebaseUser.uid, firebaseUser.email, profile)
+            : {
+              uid: firebaseUser.uid,
+              email: firebaseUser.email || "",
+              nama: profile.nama || firebaseUser.email || "Pengguna",
+              role: profile.role,
+              jenjang: profile.jenjang || "SMA",
+              sekolahKelas: profile.sekolahKelas || (profile.role === "guru_bk" ? "Guru BK" : "Siswa"),
+              detail: profile.sekolahKelas || "Siswa"
+            };
+          global.RuangBKStorage.setSession(session);
+            startSessionSync(session);
+
+          if (!global.RuangBKLoginPending && (currentScreen === "login" || currentScreen === "register")) {
+            const target = session.role === "admin"
+              ? "admin-dashboard"
+              : session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard";
             navigateTo(target);
+          } else if (!global.RuangBKLoginPending && currentScreen.indexOf("counselor-") === 0 && session.role !== "guru_bk") {
+            navigateTo(session.role === "admin" ? "admin-dashboard" : "student-dashboard");
+          } else if (!global.RuangBKLoginPending && currentScreen.indexOf("student-") === 0 && session.role !== "siswa") {
+            navigateTo(session.role === "admin" ? "admin-dashboard" : "counselor-dashboard");
+          } else if (!global.RuangBKLoginPending && currentScreen === "admin-dashboard" && session.role !== "admin") {
+            navigateTo(session.role === "guru_bk" ? "counselor-dashboard" : "student-dashboard");
           }
         } else {
           global.RuangBKStorage.clearSession();
@@ -605,7 +706,9 @@
     } else {
       const session = global.RuangBKStorage.getSession();
       if (session) {
-        navigateTo(session.role === "guru_bk" || session.role === "counselor" ? "counselor-dashboard" : "student-dashboard");
+        navigateTo(session.role === "admin"
+          ? "admin-dashboard"
+          : session.role === "guru_bk" || session.role === "counselor" ? "counselor-dashboard" : "student-dashboard");
       } else {
         navigateTo("login");
       }

@@ -187,22 +187,22 @@
       return `
         <div class="schedule-active-list">
           ${activeConsultations.map(function (item) {
-            const st = (item.status || "menunggu").toLowerCase();
-            const dateLabel = item.tanggal
-              ? `${item.tanggal}${item.jam ? " • " + item.jam : ""}`
-              : (item.dateLabel || "-");
-            const topic = item.topik || item.topic || "Konseling";
-            const counselorName = item.counselorName || "Guru BK";
-            const place = item.tempat || item.method || "Ruang BK";
-            const rejectText = item.alasanPenolakan || item.rejectReason || "";
+        const st = (item.status || "menunggu").toLowerCase();
+        const dateLabel = item.tanggal
+          ? `${item.tanggal}${item.jam ? " • " + item.jam : ""}`
+          : (item.dateLabel || "-");
+        const topic = item.topik || item.topic || "Konseling";
+        const counselorName = item.counselorName || "Guru BK";
+        const place = item.tempat || item.method || "Ruang BK";
+        const rejectText = item.alasanPenolakan || item.rejectReason || "";
 
-            const badgeCfg = st === "disetujui"
-              ? { cls: "status-green", icon: "check", label: "DISETUJUI GURU BK" }
-              : st === "ditolak"
-                ? { cls: "status-red", icon: "info", label: "DITOLAK GURU BK" }
-                : { cls: "status-amber", icon: "clock", label: "MENUNGGU KONFIRMASI" };
+        const badgeCfg = st === "disetujui"
+          ? { cls: "status-green", icon: "check", label: "DISETUJUI GURU BK" }
+          : st === "ditolak"
+            ? { cls: "status-red", icon: "info", label: "DITOLAK GURU BK" }
+            : { cls: "status-amber", icon: "clock", label: "MENUNGGU KONFIRMASI" };
 
-            return `
+        return `
               <div class="schedule-active-card">
                 <div class="schedule-active-top">
                   <span class="schedule-status-badge ${badgeCfg.cls}">
@@ -226,12 +226,12 @@
                   </span>
                 </div>
                 ${st === "ditolak" && rejectText
-                  ? `<div class="history-reject-box" style="margin-top:10px;"><strong>Alasan Penolakan:</strong> ${escapeText(rejectText)}</div>`
-                  : ""
-                }
+            ? `<div class="history-reject-box" style="margin-top:10px;"><strong>Alasan Penolakan:</strong> ${escapeText(rejectText)}</div>`
+            : ""
+          }
               </div>
             `;
-          }).join("")}
+      }).join("")}
         </div>
       `;
     }
@@ -271,6 +271,20 @@
       .toUpperCase() || "AP";
 
     const data = getDashboardData(session);
+    const approvedCount = data.studentConsultations.filter(function (c) {
+      return (c.status || "").toLowerCase() === "disetujui";
+    }).length;
+    const pendingCount = data.studentConsultations.filter(function (c) {
+      return (c.status || "").toLowerCase() === "menunggu";
+    }).length;
+    const completedCount = data.studentConsultations.filter(function (c) {
+      return (c.status || "").toLowerCase() === "selesai";
+    }).length;
+    const nextApproved = data.approvedSchedule;
+    const nextScheduleLabel = nextApproved
+      ? `${nextApproved.tanggal || "-"}${nextApproved.jam ? " • " + nextApproved.jam : ""}`
+      : "Belum ada jadwal aktif";
+
     const slide = HERO_SLIDES[activeHeroSlide] || HERO_SLIDES[0];
     const featuredArticle = data.articles[0] || {
       judul: "Mengatasi Rasa Canggung Saat Konsultasi ke RuangBK",
@@ -350,6 +364,38 @@
             </div>
           </header>
 
+          <section class="stu-kpi-row" aria-label="Ringkasan Konseling">
+            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
+              <span class="stu-kpi-icon stu-kpi-blue">${svgIcon("calendar", 20)}</span>
+              <span class="stu-kpi-copy">
+                <span class="stu-kpi-label">Jadwal Disetujui</span>
+                <strong class="stu-kpi-val">${approvedCount} Sesi</strong>
+                <small class="stu-kpi-sub">${escapeText(nextScheduleLabel)}</small>
+              </span>
+              <span class="stu-kpi-badge stu-badge-blue">Aktif</span>
+            </button>
+
+            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
+              <span class="stu-kpi-icon stu-kpi-amber">${svgIcon("clock", 20)}</span>
+              <span class="stu-kpi-copy">
+                <span class="stu-kpi-label">Menunggu Konfirmasi</span>
+                <strong class="stu-kpi-val">${pendingCount} Pengajuan</strong>
+                <small class="stu-kpi-sub">${pendingCount > 0 ? "Menunggu tinjauan Guru BK" : "Semua pengajuan tertangani"}</small>
+              </span>
+              <span class="stu-kpi-badge ${pendingCount > 0 ? "stu-badge-amber" : "stu-badge-green"}">${pendingCount > 0 ? "Proses" : "Aman"}</span>
+            </button>
+
+            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-edukasi')">
+              <span class="stu-kpi-icon stu-kpi-green">${svgIcon("book", 20)}</span>
+              <span class="stu-kpi-copy">
+                <span class="stu-kpi-label">Selesai &amp; Edukasi</span>
+                <strong class="stu-kpi-val">${completedCount} Selesai</strong>
+                <small class="stu-kpi-sub">${data.articles.length} materi BK siap dibaca</small>
+              </span>
+              <span class="stu-kpi-badge stu-badge-green">Baca</span>
+            </button>
+          </section>
+
           <div class="student-dashboard-grid">
             <section class="student-primary">
               <article class="student-hero">
@@ -425,7 +471,7 @@
                 </div>
                 <div class="student-activity-list">
                   ${activities.length > 0
-                    ? activities.map((act) => `
+        ? activities.map((act) => `
                         <div class="student-activity-item">
                           <span class="${act.type}">${svgIcon(act.icon, 16)}</span>
                           <div>
@@ -434,8 +480,8 @@
                           </div>
                         </div>
                       `).join("")
-                    : `<p style="font-size:12.5px; color:var(--text-secondary);">Belum ada aktivitas terbaru.</p>`
-                  }
+        : `<p style="font-size:12.5px; color:var(--text-secondary);">Belum ada aktivitas terbaru.</p>`
+      }
                 </div>
               </article>
 
@@ -502,9 +548,9 @@
               <span class="notif-count-pill">${notifItems.length} info</span>
             </div>
             ${notifItems.length > 0
-              ? `<div class="notif-list">
+            ? `<div class="notif-list">
                   ${notifItems.map(function (n) {
-                    return `
+              return `
                       <button type="button" class="notif-item" data-notif-route="${n.route}">
                         <span class="notif-item-icon ${n.dotClass}">${svgIcon(n.icon, 16)}</span>
                         <span class="notif-item-body">
@@ -514,10 +560,10 @@
                         <span class="notif-item-arrow">${svgIcon("chevronRight", 15)}</span>
                       </button>
                     `;
-                  }).join("")}
+            }).join("")}
                 </div>`
-              : `<div class="notif-empty">Belum ada pembaruan notifikasi saat ini.</div>`
-            }
+            : `<div class="notif-empty">Belum ada pembaruan notifikasi saat ini.</div>`
+          }
             <div class="confirm-modal-actions">
               <button type="button" class="btn-pill btn-outline-dark" onclick="closeModal()">Tutup</button>
               <button type="button" class="btn-pill btn-blue" onclick="navigateTo('student-history')">Lihat Riwayat</button>
@@ -534,14 +580,69 @@
       });
     }
 
+    const heroEl = document.querySelector(".student-hero");
+
+    const preloadHeroImages = function () {
+      HERO_SLIDES.forEach(function (s) {
+        const img = new global.Image();
+        img.src = s.image;
+      });
+    };
+    preloadHeroImages();
+
+    const updateStudentHeroSlide = function (nextIndex) {
+      const hero = document.querySelector(".student-hero");
+      if (!hero) return;
+      activeHeroSlide = ((nextIndex % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length;
+      const current = HERO_SLIDES[activeHeroSlide] || HERO_SLIDES[0];
+
+      const tagEl = hero.querySelector(".student-hero-tag");
+      const titleEl = hero.querySelector(".student-hero-copy h2");
+      const descEl = hero.querySelector(".student-hero-copy p");
+      const ctaEl = hero.querySelector(".student-hero-cta");
+      const ctaTextEl = ctaEl ? ctaEl.querySelector("span") : null;
+      const imgEl = hero.querySelector(".student-hero-img");
+
+      if (tagEl) tagEl.innerHTML = `<i></i>${escapeText(current.tag)}`;
+      if (titleEl) titleEl.textContent = current.title;
+      if (descEl) descEl.textContent = current.desc;
+      if (ctaTextEl) ctaTextEl.textContent = current.cta;
+      if (ctaEl) {
+        ctaEl.setAttribute("onclick", `navigateTo('${current.route}')`);
+      }
+      if (imgEl) {
+        imgEl.setAttribute("src", current.image);
+        imgEl.setAttribute("alt", current.alt);
+      }
+
+      hero.querySelectorAll(".student-slider button").forEach(function (dot, idx) {
+        dot.classList.toggle("active", idx === activeHeroSlide);
+      });
+    };
+
+    const startHeroAutoSlide = function () {
+      if (heroAutoSlideTimer) {
+        global.clearInterval(heroAutoSlideTimer);
+        heroAutoSlideTimer = null;
+      }
+      heroAutoSlideTimer = global.setInterval(function () {
+        if (!document.querySelector(".student-hero")) {
+          global.clearInterval(heroAutoSlideTimer);
+          heroAutoSlideTimer = null;
+          return;
+        }
+        updateStudentHeroSlide(activeHeroSlide + 1);
+      }, 7000);
+    };
+
     document.querySelectorAll(".student-slider button").forEach(function (dotBtn) {
       dotBtn.addEventListener("click", function () {
-        activeHeroSlide = Number(dotBtn.getAttribute("data-slide")) || 0;
-        renderStudentDashboard();
+        const targetIdx = Number(dotBtn.getAttribute("data-slide")) || 0;
+        updateStudentHeroSlide(targetIdx);
+        startHeroAutoSlide();
       });
     });
 
-    const heroEl = document.querySelector(".student-hero");
     if (heroEl) {
       let touchStartX = 0;
       let touchStartY = 0;
@@ -557,28 +658,13 @@
         const dx = e.changedTouches[0].clientX - touchStartX;
         const dy = e.changedTouches[0].clientY - touchStartY;
         if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-          activeHeroSlide = dx < 0
-            ? (activeHeroSlide + 1) % HERO_SLIDES.length
-            : (activeHeroSlide - 1 + HERO_SLIDES.length) % HERO_SLIDES.length;
-          renderStudentDashboard();
+          updateStudentHeroSlide(dx < 0 ? activeHeroSlide + 1 : activeHeroSlide - 1);
+          startHeroAutoSlide();
         }
       }, { passive: true });
     }
 
-    if (heroAutoSlideTimer) {
-      global.clearInterval(heroAutoSlideTimer);
-      heroAutoSlideTimer = null;
-    }
-
-    heroAutoSlideTimer = global.setInterval(function () {
-      if (!document.querySelector(".student-hero")) {
-        global.clearInterval(heroAutoSlideTimer);
-        heroAutoSlideTimer = null;
-        return;
-      }
-      activeHeroSlide = (activeHeroSlide + 1) % HERO_SLIDES.length;
-      renderStudentDashboard();
-    }, 7000);
+    startHeroAutoSlide();
   }
 
   function formatDateId(timestamp) {
@@ -767,15 +853,15 @@
 
             <div class="filter-chip-row" role="tablist" aria-label="Filter Kategori Materi">
               ${categories.map(function (cat) {
-                return `<button type="button" class="filter-chip ${activeEdukasiCategory === cat ? "active" : ""}" data-edu-cat="${escapeText(cat)}">${escapeText(cat)}</button>`;
-              }).join("")}
+      return `<button type="button" class="filter-chip ${activeEdukasiCategory === cat ? "active" : ""}" data-edu-cat="${escapeText(cat)}">${escapeText(cat)}</button>`;
+    }).join("")}
             </div>
 
             ${filtered.length > 0
-              ? `<div class="edu-cards-grid" id="edu-articles-list">
+        ? `<div class="edu-cards-grid" id="edu-articles-list">
                   ${filtered.map(function (item) {
-                    const visual = getCategoryVisual(item.kategori);
-                    return `
+          const visual = getCategoryVisual(item.kategori);
+          return `
                       <article class="edu-v2-card" data-edu-id="${escapeText(item.id)}" tabindex="0" role="button">
                         <div class="edu-v2-thumb ${visual.bg}">
                           ${svgIcon(visual.icon, 32, visual.icon === "heartSolid")}
@@ -794,12 +880,12 @@
                         </div>
                       </article>
                     `;
-                  }).join("")}
+        }).join("")}
                 </div>`
-              : `<div class="subpage-empty-card">
+        : `<div class="subpage-empty-card">
                   <p>Belum ada materi edukasi pada kategori ini.</p>
                 </div>`
-            }
+      }
           </section>
 
           <aside class="edu-right-col">
@@ -906,23 +992,23 @@
             <label class="booking-label">1. Pilih Topik Konsultasi</label>
             <div class="topic-chip-grid">
               ${BOOKING_TOPICS.map(function (topic) {
-                return `
+      return `
                   <button type="button" class="topic-chip ${selectedBookingTopic === topic ? "active" : ""}" data-topic="${escapeText(topic)}">
                     <span>${escapeText(topic)}</span>
                   </button>
                 `;
-              }).join("")}
+    }).join("")}
             </div>
           </div>
 
           <div class="booking-field-group">
             <label class="booking-label">2. Pilih Jadwal &amp; Tempat Pertemuan</label>
             ${availableSchedules.length > 0
-              ? `<div class="schedule-slot-grid">
+        ? `<div class="schedule-slot-grid">
                   ${availableSchedules.map(function (sch) {
-                    const jamLabel = `${sch.jamMulai || ""}${sch.jamSelesai ? " - " + sch.jamSelesai : ""} WIB`;
-                    const isSelected = selectedScheduleId === sch.id;
-                    return `
+          const jamLabel = `${sch.jamMulai || ""}${sch.jamSelesai ? " - " + sch.jamSelesai : ""} WIB`;
+          const isSelected = selectedScheduleId === sch.id;
+          return `
                       <label class="schedule-slot-card ${isSelected ? "selected" : ""}">
                         <input type="radio" name="scheduleSlot" value="${escapeText(sch.id)}" ${isSelected ? "checked" : ""} />
                         <div class="slot-card-top">
@@ -933,9 +1019,9 @@
                         <div class="slot-meta">${svgIcon("mapPin", 14)} ${escapeText(sch.tempat || "Ruang BK (Tatap Muka)")}</div>
                       </label>
                     `;
-                  }).join("")}
+        }).join("")}
                 </div>`
-              : `<div class="booking-fallback-info">
+        : `<div class="booking-fallback-info">
                   Belum ada slot jadwal resmi dari Guru BK. Silakan ajukan usulan waktu dan tempat di bawah ini:
                 </div>
                 <div class="booking-fallback-grid">
@@ -952,7 +1038,7 @@
                     <input type="text" id="fallback-place" class="input-box" value="Ruang BK (Tatap Muka)" required />
                   </div>
                 </div>`
-            }
+      }
           </div>
 
           <div class="booking-field-group">
@@ -1072,8 +1158,8 @@
     const filtered = activeHistoryStatus === "Semua"
       ? mine
       : mine.filter(function (item) {
-          return (item.status || "").toLowerCase() === activeHistoryStatus.toLowerCase();
-        });
+        return (item.status || "").toLowerCase() === activeHistoryStatus.toLowerCase();
+      });
 
     const statusBadge = function (status) {
       const normalized = (status || "menunggu").toLowerCase();
@@ -1101,17 +1187,17 @@
 
         <div class="filter-chip-row" role="tablist" aria-label="Filter Status Konseling">
           ${statusFilters.map(function (st) {
-            return `<button type="button" class="filter-chip ${activeHistoryStatus === st ? "active" : ""}" data-hist-status="${st}">${st}</button>`;
-          }).join("")}
+      return `<button type="button" class="filter-chip ${activeHistoryStatus === st ? "active" : ""}" data-hist-status="${st}">${st}</button>`;
+    }).join("")}
         </div>
 
         ${filtered.length > 0
-          ? `<div class="history-list">
+        ? `<div class="history-list">
               ${filtered.map(function (item) {
-                const st = (item.status || "menunggu").toLowerCase();
-                const rejectMsg = item.rejectReason || item.alasanPenolakan || "";
-                const timeText = item.jam ? `${item.jam} WIB` : (item.dateLabel || "-");
-                return `
+          const st = (item.status || "menunggu").toLowerCase();
+          const rejectMsg = item.rejectReason || item.alasanPenolakan || "";
+          const timeText = item.jam ? `${item.jam} WIB` : (item.dateLabel || "-");
+          return `
                   <article class="history-card">
                     <div class="history-card-top">
                       ${statusBadge(st)}
@@ -1125,24 +1211,24 @@
                     </div>
                     ${item.catatan ? `<p class="history-notes">Catatan: ${escapeText(item.catatan)}</p>` : ""}
                     ${st === "ditolak" && rejectMsg
-                      ? `<div class="history-reject-box"><strong>Alasan Penolakan:</strong> ${escapeText(rejectMsg)}</div>`
-                      : ""
-                    }
+              ? `<div class="history-reject-box"><strong>Alasan Penolakan:</strong> ${escapeText(rejectMsg)}</div>`
+              : ""
+            }
                     ${st === "menunggu"
-                      ? `<div class="history-card-actions">
+              ? `<div class="history-card-actions">
                           <button type="button" class="btn-cancel-consult" data-cancel-id="${escapeText(item.id)}">Batalkan Pengajuan</button>
                         </div>`
-                      : ""
-                    }
+              : ""
+            }
                   </article>
                 `;
-              }).join("")}
+        }).join("")}
             </div>`
-          : `<div class="subpage-empty-card">
+        : `<div class="subpage-empty-card">
               <p>${mine.length === 0 ? "Kamu belum memiliki riwayat pengajuan konseling." : "Tidak ada pengajuan dengan status ini."}</p>
               <button type="button" class="btn-pill btn-blue" onclick="navigateTo('student-booking')">+ Ajukan Konseling</button>
             </div>`
-        }
+      }
       </div>
     `;
 

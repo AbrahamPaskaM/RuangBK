@@ -208,13 +208,13 @@
         <div class="confirm-modal-actions">
           <button type="button" class="btn-pill btn-outline-dark" onclick="closeModal()">Tutup</button>
           ${st === "menunggu"
-            ? `<button type="button" class="btn-pill btn-blue" id="modal-detail-approve">Setujui</button>`
-            : ""
-          }
+        ? `<button type="button" class="btn-pill btn-blue" id="modal-detail-approve">Setujui</button>`
+        : ""
+      }
           ${st === "disetujui"
-            ? `<button type="button" class="btn-pill btn-blue" id="modal-detail-complete">Tandai Selesai</button>`
-            : ""
-          }
+        ? `<button type="button" class="btn-pill btn-blue" id="modal-detail-complete">Tandai Selesai</button>`
+        : ""
+      }
         </div>
       </div>
     `);
@@ -271,8 +271,8 @@
     const filteredConsults = activeConsultFilter === "Semua"
       ? consultations
       : consultations.filter(function (c) {
-          return (c.status || "").toLowerCase() === activeConsultFilter.toLowerCase();
-        });
+        return (c.status || "").toLowerCase() === activeConsultFilter.toLowerCase();
+      });
     const visibleConsults = showAllDashboardConsults
       ? filteredConsults
       : filteredConsults.slice(0, 4);
@@ -371,66 +371,71 @@
 
               <div class="cns-filter-row" role="tablist">
                 ${filters.map(function (f) {
-                  return `<button type="button" class="cns-filter-chip ${activeConsultFilter === f ? "active" : ""}" data-cns-filter="${f}">${f}</button>`;
-                }).join("")}
+      return `<button type="button" class="cns-filter-chip ${activeConsultFilter === f ? "active" : ""}" data-cns-filter="${f}">${f}</button>`;
+    }).join("")}
               </div>
 
               ${visibleConsults.length > 0
-                ? `<div class="cns-session-list">
+        ? `<div class="cns-session-list">
                     ${visibleConsults.map(function (item) {
-                      const st = (item.status || "menunggu").toLowerCase();
-                      const studentName = item.namaSiswa || "Siswa";
-                      const studentInitial = studentName.split(" ").filter(Boolean).slice(0, 2).map(function (p) { return p[0]; }).join("").toUpperCase() || "S";
-                      const rejectText = item.alasanPenolakan || item.rejectReason || "";
-                      return `
+          const st = (item.status || "menunggu").toLowerCase();
+          const studentName = item.namaSiswa || "Siswa";
+          const studentInitial = studentName.split(" ").filter(Boolean).slice(0, 2).map(function (p) { return p[0]; }).join("").toUpperCase() || "S";
+          const rejectText = item.alasanPenolakan || item.rejectReason || "";
+          return `
                         <div class="cns-session-row">
-                          <div class="cns-session-col-student">
-                            <div class="cns-student-avatar">${escapeText(studentInitial)}</div>
-                            <div class="cns-session-name-wrap">
-                              <strong>${escapeText(studentName)}</strong>
-                              ${st === "ditolak" && rejectText
-                                ? `<small class="cns-reject-note">Alasan: ${escapeText(rejectText)}</small>`
-                                : ""
-                              }
+                          <div class="konseling-row-main">
+                            <div class="cns-session-col-student">
+                              <div class="cns-student-avatar">${escapeText(studentInitial)}</div>
+                              <div class="cns-session-name-wrap">
+                                <strong>${escapeText(studentName)}</strong>
+                              </div>
+                            </div>
+
+                            <div class="cns-session-col-topic">${escapeText(item.topik || "Konseling")}</div>
+
+                            <div class="cns-session-col-time">
+                              <span>${iconSvg("calendar", 13)} ${escapeText(item.tanggal || "-")}</span>
+                              <span>${iconSvg("clock", 13)} ${escapeText(item.jam || "-")} WIB</span>
+                            </div>
+
+                            <div class="cns-session-col-actions">
+                              ${statusBadge(st)}
+                              <button type="button" class="cns-arrow-btn" data-detail-cns="${escapeText(item.id)}" aria-label="Lihat detail sesi">
+                                ${iconSvg("chevronRight", 16)}
+                              </button>
                             </div>
                           </div>
 
-                          <div class="cns-session-col-topic">${escapeText(item.topik || "Konseling")}</div>
+                          ${st === "ditolak" && rejectText
+              ? `<div class="konseling-row-reason"><strong>Alasan Penolakan:</strong> ${escapeText(rejectText)}</div>`
+              : ""
+            }
 
-                          <div class="cns-session-col-time">
-                            <span>${iconSvg("calendar", 13)} ${escapeText(item.tanggal || "-")}</span>
-                            <span>${iconSvg("clock", 13)} ${escapeText(item.jam || "-")} WIB</span>
-                          </div>
-
-                          <div class="cns-session-col-actions">
-                            ${statusBadge(st)}
-                            ${st === "menunggu"
-                              ? `<button type="button" class="cns-act-btn cns-act-approve" data-approve-cns="${escapeText(item.id)}">Setujui</button>
-                                 <button type="button" class="cns-act-btn cns-act-reject" data-reject-cns="${escapeText(item.id)}">Tolak</button>`
-                              : ""
-                            }
-                            ${st === "disetujui"
-                              ? `<button type="button" class="cns-act-btn cns-act-done" data-complete-cns="${escapeText(item.id)}">Selesai</button>`
-                              : ""
-                            }
-                            <button type="button" class="cns-arrow-btn" data-detail-cns="${escapeText(item.id)}" aria-label="Lihat detail sesi">
-                              ${iconSvg("chevronRight", 16)}
-                            </button>
-                          </div>
+                          ${(st === "menunggu" || st === "disetujui")
+              ? `<div class="konseling-row-actions">
+                              ${st === "menunggu"
+                ? `<button type="button" class="cns-act-btn cns-act-approve" data-approve-cns="${escapeText(item.id)}">Setujui</button>
+                                     <button type="button" class="cns-act-btn cns-act-reject" data-reject-cns="${escapeText(item.id)}">Tolak</button>`
+                : `<button type="button" class="cns-act-btn cns-act-done" data-complete-cns="${escapeText(item.id)}">Tandai Selesai</button>`
+              }
+                            </div>`
+              : ""
+            }
                         </div>
                       `;
-                    }).join("")}
+        }).join("")}
                   </div>`
-                : `<div class="cns-empty-state">
+        : `<div class="cns-empty-state">
                     <div class="cns-empty-icon">${iconSvg("calendar", 28)}</div>
                     <h3>Belum Ada Jadwal Konseling</h3>
                     <p>Permohonan konseling baru dari siswa akan tampil di sini secara real-time.</p>
                   </div>`
-              }
+      }
               ${hasMoreConsults && !showAllDashboardConsults
-                ? `<div class="cns-more-hint">Menampilkan 4 dari ${filteredConsults.length} sesi. Klik "Lihat Semua" untuk daftar lengkap.</div>`
-                : ""
-              }
+        ? `<div class="cns-more-hint">Menampilkan 4 dari ${filteredConsults.length} sesi. Klik "Lihat Semua" untuk daftar lengkap.</div>`
+        : ""
+      }
             </article>
           </div>
 
@@ -454,8 +459,8 @@
               </div>
               <div class="cns-activity-list">
                 ${activities.length > 0
-                  ? activities.map(function (act) {
-                      return `
+        ? activities.map(function (act) {
+          return `
                         <div class="cns-activity-item">
                           <span class="cns-act-icon ${act.iconBg}">${iconSvg(act.icon, 16)}</span>
                           <div class="cns-act-copy">
@@ -465,9 +470,9 @@
                           <span class="cns-act-time">${escapeText(act.time)}</span>
                         </div>
                       `;
-                    }).join("")
-                  : `<p class="cns-muted-text">Belum ada aktivitas terbaru.</p>`
-                }
+        }).join("")
+        : `<p class="cns-muted-text">Belum ada aktivitas terbaru.</p>`
+      }
               </div>
             </article>
 
@@ -487,7 +492,7 @@
                 </button>
                 <button type="button" class="cns-quick-tile" onclick="navigateTo('counselor-moderation')">
                   <span class="cns-quick-icon cns-icon-purple">${iconSvg("shield", 20)}</span>
-                  <strong>Moderasi Safe Space</strong>
+                  <strong>Moderasi Ruang</strong>
                 </button>
                 <button type="button" class="cns-quick-tile" id="cns-quick-reports">
                   <span class="cns-quick-icon cns-icon-pink">${iconSvg("barChart", 20)}</span>
@@ -556,9 +561,9 @@
               <span class="notif-count-pill">${notifItems.length} perlu tindakan</span>
             </div>
             ${notifItems.length > 0
-              ? `<div class="notif-list">
+            ? `<div class="notif-list">
                   ${notifItems.map(function (n) {
-                    return `
+              return `
                       <button type="button" class="notif-item" data-cns-notif="${n.action}">
                         <span class="notif-item-icon ${n.dotClass}">${iconSvg(n.icon, 16)}</span>
                         <span class="notif-item-body">
@@ -568,10 +573,10 @@
                         <span class="notif-item-arrow">${iconSvg("chevronRight", 15)}</span>
                       </button>
                     `;
-                  }).join("")}
+            }).join("")}
                 </div>`
-              : `<div class="notif-empty">Semua permohonan konseling dan laporan moderasi sudah tertangani.</div>`
-            }
+            : `<div class="notif-empty">Semua permohonan konseling dan laporan moderasi sudah tertangani.</div>`
+          }
             <div class="confirm-modal-actions">
               <button type="button" class="btn-pill btn-outline-dark" onclick="closeModal()">Tutup</button>
               <button type="button" class="btn-pill btn-blue" onclick="navigateTo('counselor-moderation')">Buka Moderasi</button>
@@ -669,8 +674,8 @@
             </div>
             <div class="report-reason-grid" style="grid-template-columns:1fr;">
               ${REJECT_PRESETS.map(function (r, idx) {
-                return `<button type="button" class="report-reason-chip ${idx === 0 ? "active" : ""}" data-reject-preset="${escapeText(r)}">${escapeText(r)}</button>`;
-              }).join("")}
+          return `<button type="button" class="report-reason-chip ${idx === 0 ? "active" : ""}" data-reject-preset="${escapeText(r)}">${escapeText(r)}</button>`;
+        }).join("")}
             </div>
             <div>
               <label class="booking-sublabel" for="reject-custom-reason">Atau tulis alasan khusus</label>
@@ -834,10 +839,10 @@
         </header>
 
         ${schedules.length > 0
-          ? `<div class="counselor-grid-list">
+        ? `<div class="counselor-grid-list">
               ${schedules.map(function (sch) {
-                const avail = sch.tersedia !== false;
-                return `
+          const avail = sch.tersedia !== false;
+          return `
                   <article class="history-card">
                     <div class="history-card-top">
                       <span class="history-status-badge ${avail ? "status-green" : "status-amber"}">${avail ? "Tersedia" : "Penuh"}</span>
@@ -856,12 +861,12 @@
                     </div>
                   </article>
                 `;
-              }).join("")}
+        }).join("")}
             </div>`
-          : `<div class="subpage-empty-card">
+        : `<div class="subpage-empty-card">
               <p>Belum ada slot jadwal yang dibuat.</p>
             </div>`
-        }
+      }
       </div>
     `;
 
@@ -944,9 +949,9 @@
           <label class="booking-sublabel" for="mat-kategori">Kategori</label>
           <select id="mat-kategori" class="input-box" required>
             ${MATERIAL_CATEGORIES.map(function (cat) {
-              const selected = isEdit && (existing.kategori || "").toUpperCase() === cat.toUpperCase() ? "selected" : "";
-              return `<option value="${escapeText(cat.toUpperCase())}" ${selected}>${escapeText(cat)}</option>`;
-            }).join("")}
+      const selected = isEdit && (existing.kategori || "").toUpperCase() === cat.toUpperCase() ? "selected" : "";
+      return `<option value="${escapeText(cat.toUpperCase())}" ${selected}>${escapeText(cat)}</option>`;
+    }).join("")}
           </select>
         </div>
 
@@ -1020,9 +1025,9 @@
         </header>
 
         ${materials.length > 0
-          ? `<div class="edu-grid">
+        ? `<div class="edu-grid">
               ${materials.map(function (mat) {
-                return `
+          return `
                   <article class="edu-article-card" style="cursor:default;">
                     <div class="edu-card-top">
                       <span class="edu-cat-badge">${escapeText(mat.kategori || "PANDUAN BK")}</span>
@@ -1036,10 +1041,10 @@
                     </div>
                   </article>
                 `;
-              }).join("")}
+        }).join("")}
             </div>`
-          : `<div class="subpage-empty-card"><p>Belum ada materi edukasi.</p></div>`
-        }
+        : `<div class="subpage-empty-card"><p>Belum ada materi edukasi.</p></div>`
+      }
       </div>
     `;
 
@@ -1101,8 +1106,8 @@
       bodyHtml = stories.length > 0
         ? `<div class="safespace-feed-list">
             ${stories.map(function (story) {
-              const isHidden = story.status === "disembunyikan";
-              return `
+          const isHidden = story.status === "disembunyikan";
+          return `
                 <article class="safespace-card">
                   <div class="safespace-card-head">
                     <div>
@@ -1117,13 +1122,13 @@
                       ${isHidden ? "Tampilkan Kembali" : "Sembunyikan Cerita"}
                     </button>
                     ${isHidden
-                      ? `<button type="button" class="safespace-icon-btn danger" data-perm-del-story="${escapeText(story.id)}">${iconSvg("trash")} Hapus Permanen</button>`
-                      : ""
-                    }
+              ? `<button type="button" class="safespace-icon-btn danger" data-perm-del-story="${escapeText(story.id)}">${iconSvg("trash")} Hapus Permanen</button>`
+              : ""
+            }
                   </div>
                 </article>
               `;
-            }).join("")}
+        }).join("")}
           </div>`
         : `<div class="subpage-empty-card"><p>Belum ada cerita di Safe Space.</p></div>`;
     } else {
@@ -1135,27 +1140,27 @@
       bodyHtml = filteredReports.length > 0
         ? `<div class="history-list">
             ${filteredReports.map(function (rep) {
-              const isComment = rep.jenisKonten === "komentar";
-              let contentSnippet = "(Konten tidak ditemukan atau sudah dihapus)";
-              let authorAlias = "Anonim";
-              let commentStoryId = "";
+          const isComment = rep.jenisKonten === "komentar";
+          let contentSnippet = "(Konten tidak ditemukan atau sudah dihapus)";
+          let authorAlias = "Anonim";
+          let commentStoryId = "";
 
-              if (isComment) {
-                const found = global.RuangBKStorage.findCommentById(rep.kontenId);
-                if (found && found.comment) {
-                  contentSnippet = found.comment.isi;
-                  authorAlias = found.comment.alias || "Anonim";
-                  commentStoryId = found.storyId;
-                }
-              } else {
-                const story = global.RuangBKStorage.findStoryById(rep.kontenId);
-                if (story) {
-                  contentSnippet = story.isi;
-                  authorAlias = story.alias || "Anonim";
-                }
-              }
+          if (isComment) {
+            const found = global.RuangBKStorage.findCommentById(rep.kontenId);
+            if (found && found.comment) {
+              contentSnippet = found.comment.isi;
+              authorAlias = found.comment.alias || "Anonim";
+              commentStoryId = found.storyId;
+            }
+          } else {
+            const story = global.RuangBKStorage.findStoryById(rep.kontenId);
+            if (story) {
+              contentSnippet = story.isi;
+              authorAlias = story.alias || "Anonim";
+            }
+          }
 
-              return `
+          return `
                 <article class="history-card">
                   <div class="history-card-top">
                     <span class="history-status-badge ${targetStatus === "baru" ? "status-red" : "status-blue"}">
@@ -1169,23 +1174,23 @@
                   </div>
                   <blockquote class="moderation-snippet">${escapeText(contentSnippet)}</blockquote>
                   ${targetStatus === "baru"
-                    ? `<div class="counselor-card-actions">
+              ? `<div class="counselor-card-actions">
                         <button type="button" class="safespace-icon-btn" data-dismiss-report="${escapeText(rep.id)}">Abaikan / Tandai Ditinjau</button>
                         ${isComment
-                          ? (commentStoryId
-                              ? `<button type="button" class="btn-pill btn-danger btn-sm" data-mod-del-cmt="${escapeText(rep.kontenId)}" data-mod-story-id="${escapeText(commentStoryId)}" data-rep-id="${escapeText(rep.id)}">Hapus Komentar</button>`
-                              : "")
-                          : `<button type="button" class="btn-pill btn-danger btn-sm" data-mod-hide-story="${escapeText(rep.kontenId)}" data-rep-id="${escapeText(rep.id)}">Sembunyikan Cerita</button>`
-                        }
+                ? (commentStoryId
+                  ? `<button type="button" class="btn-pill btn-danger btn-sm" data-mod-del-cmt="${escapeText(rep.kontenId)}" data-mod-story-id="${escapeText(commentStoryId)}" data-rep-id="${escapeText(rep.id)}">Hapus Komentar</button>`
+                  : "")
+                : `<button type="button" class="btn-pill btn-danger btn-sm" data-mod-hide-story="${escapeText(rep.kontenId)}" data-rep-id="${escapeText(rep.id)}">Sembunyikan Cerita</button>`
+              }
                       </div>`
-                    : `<div class="counselor-card-actions">
+              : `<div class="counselor-card-actions">
                         <button type="button" class="safespace-icon-btn" data-reopen-report="${escapeText(rep.id)}">Kembalikan ke Baru</button>
                         <button type="button" class="safespace-icon-btn danger" data-del-report="${escapeText(rep.id)}">${iconSvg("trash")} Hapus Log</button>
                       </div>`
-                  }
+            }
                 </article>
               `;
-            }).join("")}
+        }).join("")}
           </div>`
         : `<div class="subpage-empty-card"><p>Tidak ada laporan pada tab "${escapeText(activeModerationTab)}".</p></div>`;
     }
@@ -1201,8 +1206,8 @@
 
         <div class="filter-chip-row" role="tablist">
           ${tabs.map(function (t) {
-            return `<button type="button" class="filter-chip ${activeModerationTab === t ? "active" : ""}" data-mod-tab="${t}">${t}</button>`;
-          }).join("")}
+      return `<button type="button" class="filter-chip ${activeModerationTab === t ? "active" : ""}" data-mod-tab="${t}">${t}</button>`;
+    }).join("")}
         </div>
 
         ${bodyHtml}

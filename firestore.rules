@@ -1,0 +1,237 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isGuruBK() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == "guru_bk"
+        && get(userPath(request.auth.uid)).data.get("status", "aktif") != "nonaktif";
+    }
+
+    function isSiswa() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == "siswa";
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == "admin";
+    }
+
+    function ownsStory(storyId) {
+      let ownerPath = /databases/$(database)/documents/storyOwners/$(storyId);
+      return isSiswa()
+        && exists(ownerPath)
+        && get(ownerPath).data.authorUid == request.auth.uid;
+    }
+
+    function storyIsVisible(storyId) {
+      let storyPath = /databases/$(database)/documents/stories/$(storyId);
+      return exists(storyPath)
+        && get(storyPath).data.status == "tampil"
+        && get(storyPath).data.privacySafe == true;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn()
+        && (request.auth.uid == uid || isGuruBK()
+          || (isAdmin() && resource.data.role == "guru_bk"));
+      allow list: if isAdmin() && resource.data.role == "guru_bk";
+
+      allow create: if (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == "siswa"
+          && request.resource.data.keys().hasOnly([
+            "nama", "role", "nisn", "jenjang", "asalSekolah", "kelas",
+            "jurusan", "sekolahKelas", "createdAt"
+          ])
+          && request.resource.data.keys().hasAll([
+            "nama", "role", "nisn", "jenjang", "asalSekolah", "kelas",
+            "sekolahKelas", "createdAt"
+          ]))
+        || (isAdmin()
+          && request.resource.data.role == "guru_bk"
+          && request.resource.data.status == "aktif"
+          && request.resource.data.keys().hasOnly([
+            "nama", "email", "role", "nip", "asalSekolah", "sekolahKelas",
+            "ruangDefault", "status", "createdAt"
+          ])
+          && request.resource.data.keys().hasAll([
+            "nama", "email", "role", "nip", "asalSekolah", "sekolahKelas",
+            "ruangDefault", "status", "createdAt"
+          ]));
+
+      allow update: if (signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "nama", "nisn", "jenjang", "asalSekolah", "kelas", "jurusan",
+            "sekolahKelas", "ruangDefault"
+          ]))
+        || (isAdmin()
+          && resource.data.role == "guru_bk"
+          && request.resource.data.role == "guru_bk"
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "nama", "nip", "asalSekolah", "sekolahKelas", "status"
+          ])
+          && request.resource.data.get("status", "aktif") in ["aktif", "nonaktif"]);
+
+      allow delete: if false;
+
+      match /storyEmpathy/{storyId} {
+        allow read: if isSiswa() && request.auth.uid == uid;
+        allow create: if isSiswa()
+          && request.auth.uid == uid
+          && storyIsVisible(storyId)
+          && request.resource.data.reactionId is string
+          && existsAfter(/databases/$(database)/documents/stories/$(storyId)/empathy/$(request.resource.data.reactionId))
+          && getAfter(/databases/$(database)/documents/stories/$(storyId)/empathy/$(request.resource.data.reactionId)).data.anonymous == true
+          && request.resource.data.keys().hasOnly(["reactionId", "createdAt"]);
+        allow update: if false;
+        allow delete: if isSiswa()
+          && request.auth.uid == uid
+          && !existsAfter(/databases/$(database)/documents/stories/$(storyId)/empathy/$(resource.data.reactionId));
+      }
+    }
+
+    match /materials/{materialId} {
+      allow read: if isSiswa() || isGuruBK();
+      allow create: if isGuruBK()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          "judul", "kategori", "isi", "authorUid", "createdAt"
+        ]);
+      allow update: if isGuruBK()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "judul", "kategori", "isi"
+        ]);
+      allow delete: if isGuruBK();
+    }
+
+    match /schedules/{scheduleId} {
+      allow read: if isSiswa() || isGuruBK();
+      allow create: if isGuruBK()
+        && request.resource.data.guruUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          "tanggal", "jamMulai", "jamSelesai", "tempat", "guruUid", "tersedia"
+        ]);
+      allow update: if isGuruBK()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "tanggal", "jamMulai", "jamSelesai", "tempat", "guruUid", "tersedia"
+        ])
+        && request.resource.data.guruUid == request.auth.uid;
+      allow delete: if isGuruBK();
+    }
+
+    match /consultations/{consultationId} {
+      allow read: if isGuruBK()
+        || (isSiswa() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSiswa()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.status == "menunggu"
+        && request.resource.data.keys().hasOnly([
+          "studentUid", "namaSiswa", "topik", "scheduleId", "tanggal", "jam",
+          "tempat", "status", "alasanPenolakan", "catatan", "createdAt"
+        ]);
+      allow update: if isGuruBK()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "status", "statusUpdatedAt", "updatedAt", "alasanPenolakan", "rejectReason"
+        ]);
+      allow delete: if isGuruBK()
+        || (isSiswa()
+          && resource.data.studentUid == request.auth.uid
+          && resource.data.status == "menunggu");
+    }
+
+    match /stories/{storyId} {
+      allow read: if isGuruBK()
+        || (isSiswa()
+          && resource.data.status == "tampil"
+          && resource.data.privacySafe == true);
+      allow create: if isSiswa()
+        && request.resource.data.status == "tampil"
+        && request.resource.data.privacySafe == true
+        && existsAfter(/databases/$(database)/documents/storyOwners/$(storyId))
+        && getAfter(/databases/$(database)/documents/storyOwners/$(storyId)).data.authorUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          "alias", "isi", "kategori", "status", "privacySafe", "createdAt"
+        ]);
+      allow update: if isGuruBK()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"]);
+      allow delete: if isGuruBK() || ownsStory(storyId);
+    }
+
+    match /storyOwners/{storyId} {
+      allow read: if isGuruBK()
+        || (isSiswa() && resource.data.authorUid == request.auth.uid);
+      allow create: if isSiswa()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.storyId == storyId
+        && !exists(/databases/$(database)/documents/stories/$(storyId))
+        && existsAfter(/databases/$(database)/documents/stories/$(storyId))
+        && getAfter(/databases/$(database)/documents/stories/$(storyId)).data.privacySafe == true
+        && request.resource.data.keys().hasOnly(["authorUid", "storyId", "createdAt"]);
+      allow update: if false;
+      allow delete: if isGuruBK()
+        || (isSiswa() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /reports/{reportId} {
+      allow read: if isGuruBK();
+      allow create: if isSiswa()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.status == "baru"
+        && request.resource.data.keys().hasOnly([
+          "jenisKonten", "kontenId", "storyId", "alasan",
+          "reporterUid", "status", "createdAt"
+        ]);
+      allow update: if isGuruBK()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"]);
+      allow delete: if isGuruBK();
+    }
+
+    match /stories/{storyId}/comments/{commentId} {
+      allow read: if isGuruBK()
+        || (isSiswa()
+          && storyIsVisible(storyId)
+          && resource.data.privacySafe == true);
+      allow create: if isSiswa()
+        && storyIsVisible(storyId)
+        && request.resource.data.privacySafe == true
+        && request.resource.data.keys().hasOnly(["alias", "isi", "privacySafe", "createdAt"]);
+      allow update: if false;
+      allow delete: if isGuruBK() || ownsStory(storyId);
+    }
+
+    match /stories/{storyId}/empathy/{reactionId} {
+      allow read: if isGuruBK()
+        || (isSiswa()
+          && storyIsVisible(storyId)
+          && resource.data.anonymous == true);
+      allow create: if isSiswa()
+        && storyIsVisible(storyId)
+        && request.resource.data.active == true
+        && request.resource.data.anonymous == true
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/storyEmpathy/$(storyId))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/storyEmpathy/$(storyId)).data.reactionId == reactionId
+        && request.resource.data.keys().hasOnly(["active", "anonymous", "createdAt"]);
+      allow update: if false;
+      allow delete: if isGuruBK()
+        || ownsStory(storyId)
+        || (isSiswa()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)/storyEmpathy/$(storyId))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)/storyEmpathy/$(storyId)).data.reactionId == reactionId);
+    }
+  }
+}

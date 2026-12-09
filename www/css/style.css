@@ -1648,10 +1648,6 @@ body {
   color: var(--text-secondary);
 }
 
-[data-theme="dark"] .simulation-title {
-  color: var(--text-primary);
-}
-
 [data-theme="dark"] .btn-outline-dark {
   background: var(--surface-soft);
   color: var(--text-primary);
