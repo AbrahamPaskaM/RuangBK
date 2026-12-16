@@ -5217,6 +5217,10 @@
     margin-bottom: 22px;
 }
 
+.student-primary > .stu-kpi-row {
+    margin-bottom: 0;
+}
+
 .stu-kpi-card {
     background: var(--bg-card);
     border: 1px solid var(--border-color);

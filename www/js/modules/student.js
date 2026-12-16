@@ -7,6 +7,7 @@
 
   let activeHeroSlide = 0;
   let heroAutoSlideTimer = null;
+  let heroTransitionTimer = null;
   let activeEdukasiCategory = "Semua";
   let selectedMaterialId = null;
   let selectedBookingTopic = "Konseling Akademik & Rencana Studi";
@@ -364,38 +365,6 @@
             </div>
           </header>
 
-          <section class="stu-kpi-row" aria-label="Ringkasan Konseling">
-            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
-              <span class="stu-kpi-icon stu-kpi-blue">${svgIcon("calendar", 20)}</span>
-              <span class="stu-kpi-copy">
-                <span class="stu-kpi-label">Jadwal Disetujui</span>
-                <strong class="stu-kpi-val">${approvedCount} Sesi</strong>
-                <small class="stu-kpi-sub">${escapeText(nextScheduleLabel)}</small>
-              </span>
-              <span class="stu-kpi-badge stu-badge-blue">Aktif</span>
-            </button>
-
-            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
-              <span class="stu-kpi-icon stu-kpi-amber">${svgIcon("clock", 20)}</span>
-              <span class="stu-kpi-copy">
-                <span class="stu-kpi-label">Menunggu Konfirmasi</span>
-                <strong class="stu-kpi-val">${pendingCount} Pengajuan</strong>
-                <small class="stu-kpi-sub">${pendingCount > 0 ? "Menunggu tinjauan Guru BK" : "Semua pengajuan tertangani"}</small>
-              </span>
-              <span class="stu-kpi-badge ${pendingCount > 0 ? "stu-badge-amber" : "stu-badge-green"}">${pendingCount > 0 ? "Proses" : "Aman"}</span>
-            </button>
-
-            <button type="button" class="stu-kpi-card" onclick="navigateTo('student-edukasi')">
-              <span class="stu-kpi-icon stu-kpi-green">${svgIcon("book", 20)}</span>
-              <span class="stu-kpi-copy">
-                <span class="stu-kpi-label">Selesai &amp; Edukasi</span>
-                <strong class="stu-kpi-val">${completedCount} Selesai</strong>
-                <small class="stu-kpi-sub">${data.articles.length} materi BK siap dibaca</small>
-              </span>
-              <span class="stu-kpi-badge stu-badge-green">Baca</span>
-            </button>
-          </section>
-
           <div class="student-dashboard-grid">
             <section class="student-primary">
               <article class="student-hero">
@@ -415,6 +384,38 @@
                   ${HERO_SLIDES.map((_, idx) => `<button type="button" class="${idx === activeHeroSlide ? "active" : ""}" data-slide="${idx}" aria-label="Slide ${idx + 1}"></button>`).join("")}
                 </div>
               </article>
+
+              <section class="stu-kpi-row" aria-label="Ringkasan Konseling">
+                <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
+                  <span class="stu-kpi-icon stu-kpi-blue">${svgIcon("calendar", 20)}</span>
+                  <span class="stu-kpi-copy">
+                    <span class="stu-kpi-label">Jadwal Disetujui</span>
+                    <strong class="stu-kpi-val">${approvedCount} Sesi</strong>
+                    <small class="stu-kpi-sub">${escapeText(nextScheduleLabel)}</small>
+                  </span>
+                  <span class="stu-kpi-badge stu-badge-blue">Aktif</span>
+                </button>
+
+                <button type="button" class="stu-kpi-card" onclick="navigateTo('student-history')">
+                  <span class="stu-kpi-icon stu-kpi-amber">${svgIcon("clock", 20)}</span>
+                  <span class="stu-kpi-copy">
+                    <span class="stu-kpi-label">Menunggu Konfirmasi</span>
+                    <strong class="stu-kpi-val">${pendingCount} Pengajuan</strong>
+                    <small class="stu-kpi-sub">${pendingCount > 0 ? "Menunggu tinjauan Guru BK" : "Semua pengajuan tertangani"}</small>
+                  </span>
+                  <span class="stu-kpi-badge ${pendingCount > 0 ? "stu-badge-amber" : "stu-badge-green"}">${pendingCount > 0 ? "Proses" : "Aman"}</span>
+                </button>
+
+                <button type="button" class="stu-kpi-card" onclick="navigateTo('student-edukasi')">
+                  <span class="stu-kpi-icon stu-kpi-green">${svgIcon("book", 20)}</span>
+                  <span class="stu-kpi-copy">
+                    <span class="stu-kpi-label">Selesai &amp; Edukasi</span>
+                    <strong class="stu-kpi-val">${completedCount} Selesai</strong>
+                    <small class="stu-kpi-sub">${data.articles.length} materi BK siap dibaca</small>
+                  </span>
+                  <span class="stu-kpi-badge stu-badge-green">Baca</span>
+                </button>
+              </section>
 
               <section class="student-services">
                 <div class="student-section-heading">
@@ -596,28 +597,42 @@
       activeHeroSlide = ((nextIndex % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length;
       const current = HERO_SLIDES[activeHeroSlide] || HERO_SLIDES[0];
 
-      const tagEl = hero.querySelector(".student-hero-tag");
-      const titleEl = hero.querySelector(".student-hero-copy h2");
-      const descEl = hero.querySelector(".student-hero-copy p");
-      const ctaEl = hero.querySelector(".student-hero-cta");
-      const ctaTextEl = ctaEl ? ctaEl.querySelector("span") : null;
-      const imgEl = hero.querySelector(".student-hero-img");
-
-      if (tagEl) tagEl.innerHTML = `<i></i>${escapeText(current.tag)}`;
-      if (titleEl) titleEl.textContent = current.title;
-      if (descEl) descEl.textContent = current.desc;
-      if (ctaTextEl) ctaTextEl.textContent = current.cta;
-      if (ctaEl) {
-        ctaEl.setAttribute("onclick", `navigateTo('${current.route}')`);
-      }
-      if (imgEl) {
-        imgEl.setAttribute("src", current.image);
-        imgEl.setAttribute("alt", current.alt);
+      if (heroTransitionTimer) {
+        global.clearTimeout(heroTransitionTimer);
       }
 
-      hero.querySelectorAll(".student-slider button").forEach(function (dot, idx) {
-        dot.classList.toggle("active", idx === activeHeroSlide);
-      });
+      hero.classList.add("is-transitioning");
+      const transitionDelay = global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 180;
+      heroTransitionTimer = global.setTimeout(function () {
+        heroTransitionTimer = null;
+        if (!document.contains(hero)) return;
+
+        const tagEl = hero.querySelector(".student-hero-tag");
+        const titleEl = hero.querySelector(".student-hero-copy h2");
+        const descEl = hero.querySelector(".student-hero-copy p");
+        const ctaEl = hero.querySelector(".student-hero-cta");
+        const ctaTextEl = ctaEl ? ctaEl.querySelector("span") : null;
+        const imgEl = hero.querySelector(".student-hero-img");
+
+        if (tagEl) tagEl.innerHTML = `<i></i>${escapeText(current.tag)}`;
+        if (titleEl) titleEl.textContent = current.title;
+        if (descEl) descEl.textContent = current.desc;
+        if (ctaTextEl) ctaTextEl.textContent = current.cta;
+        if (ctaEl) {
+          ctaEl.setAttribute("onclick", `navigateTo('${current.route}')`);
+        }
+        if (imgEl) {
+          imgEl.setAttribute("src", current.image);
+          imgEl.setAttribute("alt", current.alt);
+        }
+
+        hero.querySelectorAll(".student-slider button").forEach(function (dot, idx) {
+          dot.classList.toggle("active", idx === activeHeroSlide);
+        });
+        hero.classList.remove("is-transitioning");
+      }, transitionDelay);
     };
 
     const startHeroAutoSlide = function () {

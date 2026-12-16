@@ -622,6 +622,12 @@ body {
   position: relative;
   z-index: 2;
   max-width: 50%;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.student-hero.is-transitioning .student-hero-copy {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .student-hero-tag {
@@ -721,6 +727,12 @@ body {
   /* Naikkan max-width agar tidak tertahan di layar lebar */
   height: 100%;
   pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.student-hero.is-transitioning .student-hero-art {
+  opacity: 0;
+  transform: translateY(4px);
 }
 
 /* 3. Ganti contain -> cover & tambahkan mask gradasi kiri agar menyatu mulus */
@@ -761,6 +773,13 @@ body {
 .student-slider button.active {
   width: 20px;
   background: var(--white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-hero-copy,
+  .student-hero-art {
+    transition: none;
+  }
 }
 
 /* --- SECTION HEADINGS --- */
